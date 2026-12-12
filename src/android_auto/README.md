@@ -43,7 +43,9 @@ Before the video, and after it, the MMI shows a status page.
 
   `--location LAT,LON` offers a location sensor and sends that position once
   a second (`--location-for S`: only for the first S seconds, as in a
-  tunnel). It tests whether Android Auto uses the head unit's position.
+  tunnel). Android Auto uses that position in place of the phone's GPS, and
+  when it stops Maps shows "Searching for GPS" instead of falling back to the
+  phone's (docs/android-auto.md, Sensors).
 
   The first build fetches mbedTLS 3.6.7 and aasdk's head unit certificate
   into `third_party/` (pinned SHA-256s).
