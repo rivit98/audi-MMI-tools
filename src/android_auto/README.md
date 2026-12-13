@@ -109,6 +109,8 @@ Before the video, and after it, the MMI shows a status page.
 - The rear camera while the video runs: `SIZE_IN` 720 and auto fit for the
   camera, the picture taken back ~1 s after it; the camera looks normal.
 - Night mode from the car's GPS time: Android Auto turns dark.
+- Sound (default `audio=1`): Maps' spoken directions come from the phone;
+  nothing reaches the app (`stats: ... audio 0/0/0 KB`).
 - The car's GPS as Android Auto's location: asked for, one a second
   (log: `aa: first location sent`, the `locations` count in `stats:`); Maps shows the car in the right place (with the phone's own
   location setting on).
