@@ -18,10 +18,9 @@ Before the video, and after it, the MMI shows a status page.
   - `night=`: `auto` (default) from the car's GPS time and position, `day`
     or `night` fixed.
   - `video=off`: the video is counted and dropped, nothing is patched.
-  - `rect=`: io-media's picture rectangle at the start (default `inset`);
-    the main knob, turned while the video runs, goes to the next one
-    (full → inset → auto → whole). Destinations in
-    [native800.h](../common/v800/native800.h).
+  - `rect=`: io-media's picture rectangle (default `inset`; `full`, `auto`,
+    `whole`). Destinations in [native800.h](../common/v800/native800.h).
+    The main knob does nothing in the app (the HMI gets it).
   - `sizein=0`: the capture stays at 720 samples a line (default 800).
   - `frame_kb=N`: every frame padded to N KB, bigger ones dropped
     (default 160).

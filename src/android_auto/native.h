@@ -8,7 +8,7 @@
 //                    may_ack() before each video ack, idr_wanted(),
 //                    session_end()
 //   main loop        active(): the video has the screen (close the status
-//                    page), screen_released(); next_rect() on a knob turn
+//                    page), screen_released()
 //
 // Flow control instead of dropping frames: Android Auto sends an IDR only
 // at the start and then rarely (~once a minute), so a dropped frame would
@@ -51,7 +51,6 @@ void session_end(const char *why);
 
 bool active();
 void screen_released(bool released);
-void next_rect();
 // For the status page: "800x480 live, rect whole" etc.
 std::string state();
 

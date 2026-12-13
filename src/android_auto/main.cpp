@@ -12,8 +12,7 @@
 // CPU-drawn status page: a checklist of the connection steps (done / in
 // progress / failed) with a hint for the current one, the details (phone,
 // TLS, channels, frames, ping), how the previous session ended and the last
-// lines of the log. The main knob, turned during the video, switches
-// io-media's picture rectangle (full, inset, auto, whole).
+// lines of the log.
 //
 // Threads: io-usb's callback thread queues the bytes from bulk IN; the
 // session thread runs aa::Session on them (TLS, protocol, acks, the frames
@@ -72,7 +71,6 @@
 extern "C" {
 #include "cpumon.h"
 #include "font_big.h"
-#include "ipc.h"
 #include "font_small.h"
 #include "log.h"
 #include "screen.h"
@@ -288,6 +286,9 @@ private:
 			st.fps10 = st.kbps = 0;
 		});
 		session_.reset(new aa::Session(opt_.cfg, *this));
+		// the new session's counters start at 0: so do the windows'
+		last_frames_ = last_bytes_ = last_held_ = last_wait_sum_ = 0;
+		log_held_ = log_frames_ = log_wait_sum_ = 0;
 		session_->start(cert_, key_);
 	}
 
@@ -782,13 +783,6 @@ bool parse_args(int argc, char *argv[], Options &o)
 
 static App *the_app = nullptr;                // for teardown, once started
 
-// The main knob turned (ch8 bytes 6 / 7, either way): the next picture
-// rectangle, while the video runs.
-static void on_key(int, u32, const u8 *buf, int n, void *)
-{
-	if (n > 7 && (buf[6] != 0 || buf[7] != 0) && native::active())
-		native::next_rect();
-}
 static bool screen_up = false;          // our displayable is registered
 
 // quit::finish() or quit's hard path (the screen back only: the main thread
@@ -856,8 +850,6 @@ int main(int argc, char *argv[])
 	if (!verr.empty())
 		log_msg("FAIL video: %s; the video is counted and dropped", verr.c_str());
 	opt.cfg.video_ack_by_host = opt.video.on && verr.empty();
-	if (opt.cfg.video_ack_by_host)
-		ipc_subscribe(8, on_key, nullptr, "android_auto");
 
 	std::string cert = slurp(std::string(sd_path) + "/aa/headunit.crt");
 	std::string key = slurp(std::string(sd_path) + "/aa/headunit.key");

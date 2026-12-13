@@ -84,7 +84,6 @@ u32 held_times = 0;
 
 std::atomic<bool> is_active{false}, screen_free{false}, quit{false}, want_idr{false};
 std::atomic<bool> patched{false};
-std::atomic<unsigned> rect_idx{0};
 std::thread thread;
 bool thread_started = false;
 unsigned graphs = 0;
@@ -555,9 +554,9 @@ void run()
 		if (h->video_on() && !playing_logged) {
 			playing_logged = true;
 			set_status(std::string(patched ? "800 native" : "live") + ", rect " +
-			           v800::rect_name((v800::Rect)(rect_idx.load() % v800::kRects)));
+			           v800::rect_name(opt.rect));
 		}
-		unsigned want_rect = rect_idx.load() % v800::kRects;
+		unsigned want_rect = (unsigned)opt.rect;
 		if (h->playing() && patched && !cam_up && want_rect != rect_set) {
 			rect_set = want_rect;
 			nat.set_rect(&h->player(), (v800::Rect)want_rect);
@@ -616,7 +615,6 @@ std::string start(const Options &o)
 	log_msg("video: native %s, rect %s, SIZE_IN %s, frames up to %u KB; switch video %u frames",
 	        "800", v800::rect_name(opt.rect), opt.size_in ? "800" : "off", (unsigned)opt.frame_kb,
 	        (unsigned)clip.frames.size());
-	rect_idx = (unsigned)opt.rect;
 	quit = false;
 	try {
 		thread = std::thread(run);
@@ -755,15 +753,6 @@ bool active()
 void screen_released(bool released)
 {
 	screen_free = released;
-}
-
-void next_rect()
-{
-	if (!opt.on)
-		return;
-	unsigned r = (rect_idx.load() + 1) % v800::kRects;
-	rect_idx = r;
-	log_msg("video: knob: picture rectangle %s next", v800::rect_name((v800::Rect)r));
 }
 
 std::string state()
