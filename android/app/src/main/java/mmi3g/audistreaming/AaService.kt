@@ -52,9 +52,9 @@ import java.util.concurrent.Executors
  *
  * The H.264 settings are [Streaming]'s ([StreamOptions]): "Max fps"
  * is the frame clock's rate (what Android Auto sends above it is dropped),
- * then "H.264 rate" and "Keep screen on". A new rate or bit
- * rate, once settled, gets a new encoder that the scaler draws into
- * ([GlScaler.retarget]); the decoder goes on, so Android Auto never
+ * then "Keep screen on"; the bit rate is fixed ([Streaming.BIT_RATE], at
+ * most the MMI's). A new frame rate, once settled, gets a new encoder that
+ * the scaler draws into ([GlScaler.retarget]); the decoder goes on, so Android Auto never
  * notices, and only the MMI restarts its stream.
  *
  * Everything runs on one thread ("aa"): the session (single-threaded), the
@@ -430,10 +430,10 @@ class AaService : Service() {
         return Streaming.maxFps.coerceIn(Streaming.MIN_FPS, mmiFps.coerceAtMost(Streaming.MAX_FPS))
     }
 
-    /** The H.264 bit rate the settings ask for, at most the MMI's. */
+    /** The H.264 bit rate: [Streaming.BIT_RATE], at most the MMI's. */
     private fun wantBitRate(): Int {
         val mmiMax = (Streaming.link?.videoCaps?.h264MaxKbit ?: 0) * 1000
-        return if (mmiMax > 0) Streaming.bitRate.coerceAtMost(mmiMax) else Streaming.bitRate
+        return if (mmiMax > 0) Streaming.BIT_RATE.coerceAtMost(mmiMax) else Streaming.BIT_RATE
     }
 
     private fun newEncoder(fps: Int): HwEncoder? {

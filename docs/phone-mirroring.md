@@ -945,7 +945,7 @@ contents restarts the graph. Keeping them rare [confirmed]:
   Input/output error` (2 in 30 streams, 1 in 10) or `bad event size 1000`,
   and the next restart recovers.
 
-**H.264 rate:** 2.5 or 4 Mbit/s (default). 4 is the most: the MMI sends
+**H.264 rate:** fixed at 4 Mbit/s (no setting). 4 is the most: the MMI sends
 `h264_max_kbit` = 4000 in `VIDEO_CAPS` and the phone encodes at no more.
 8 made IDRs of up to ~170 KB, over the MMI's 128 KB frames. 4 and 6 Mbit/s looked the same on the
 screen [confirmed]. The encoder does use the rate (busy pictures average
@@ -953,8 +953,7 @@ screen [confirmed]. The encoder does use the rate (busy pictures average
 any rate), but 4 Mbit/s is already ~0.5 bit per pixel at 720×432×25, far
 above what flat UI graphics need, so the picture is limited by the 720×432
 size, the 720 → 800 VCAP stretch and the phone's downscale, not by the
-bits [inferred]. A rate change restarts the encoder
-like the fps slider. Higher rates cost bigger IDRs, frames padded to 132 KB
+bits [inferred]; 2.5 Mbit/s could blur text. Higher rates cost bigger IDRs, frames padded to 132 KB
 (more MMI CPU) and a shorter stream before the 2 GiB restart (§7.9).
 
 **Open questions:**

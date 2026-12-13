@@ -7,8 +7,6 @@
     <string name="info_about">About %1$s</string>
     <string name="info_fps_title">Max fps</string>
     <string name="info_fps">The most pictures a second the phone sends (1 to 25). Set it to 25 for smooth video: that is the rate the MMI\'s video stream runs at, so 25 is the limit.\n\nLower means choppier motion, not less work for the MMI: it fills the gaps by repeating the last picture.\n\nA change applies within about a second, with a short break in the MMI\'s picture.</string>
-    <string name="info_bit_rate_title">H.264 rate</string>
-    <string name="info_bit_rate">How much video data is sent a second. A higher rate keeps text and fast-moving content cleaner. A lower rate sends less over USB. It does not change the picture size.\n\n4 Mbit/s (default, the most the car takes) gives sharp text on the car. 2.5 can blur text.\n\nA change while streaming applies within about a second.</string>
     <string name="info_keep_screen_on_title">Keep screen on</string>
     <string name="info_keep_screen_on">Keeps the phone\'s screen on (it may dim) while Android Auto runs, even with another app in front. The phone uses more battery with this on.</string>
     <string name="aa_start">Start</string>
@@ -29,9 +27,8 @@ Too small and text gets hard to read on the MMI. The 800x480 1:1 size always use
 
 A new UI size makes Android Auto reconnect (about 2 seconds).</string>
     <string name="info_aa_title">Android Auto mode</string>
-    <string name="info_aa">This app becomes the car\'s Android Auto display, for Android Auto on this same phone (self mode). The MMI shows Android Auto as H.264, decoded by its video chip, and the picture above is what the MMI shows: touch it to use Android Auto.\n\nAndroid Auto starts this only through its developer head unit server: Android Auto settings, tap Version until developer settings are on, then menu, Start head unit server. The app tries to connect every 2 seconds and again after every session.\n\nAndroid Auto draws its screen at the chosen video size, and the app scales it to the MMI\'s 720x432 picture. It runs at up to 25 frames a second on the MMI. Max fps and H.264 rate below apply.\n\nThe mode starts with the app; Stop ends it.</string>
+    <string name="info_aa">This app becomes the car\'s Android Auto display, for Android Auto on this same phone (self mode). The MMI shows Android Auto as H.264, decoded by its video chip, and the picture above is what the MMI shows: touch it to use Android Auto.\n\nAndroid Auto starts this only through its developer head unit server: Android Auto settings, tap Version until developer settings are on, then menu, Start head unit server. The app tries to connect every 2 seconds and again after every session.\n\nAndroid Auto draws its screen at the chosen video size, and the app scales it to the MMI\'s 720x432 picture. It runs at up to 25 frames a second on the MMI, H.264 at 4 Mbit/s (the most the MMI takes). Max fps below applies.\n\nThe mode starts with the app; Stop ends it.</string>
     <string name="stream_options">Stream to the MMI</string>
-    <string name="bit_rate">H.264 rate</string>
     <string name="night_mode">Night mode</string>
     <string name="info_night_mode_title">Night mode</string>
     <string name="info_night_mode">Android Auto\'s dark map and screens.\n\nAuto (default): night from 15 minutes after sunset until 15 minutes before sunrise, from the phone\'s clock, for the middle of Poland (in Szczecin or Lublin the sun sets about 20 minutes later or earlier). In December that is about 15:45 to 07:30, in June about 21:20 to 04:05.\n\nDay or Night: always that.\n\nA change applies within a few seconds.</string>
@@ -48,11 +45,6 @@ A new UI size makes Android Auto reconnect (about 2 seconds).</string>
     <string-array name="deint_modes">
         <item>Weave: all lines (sharp)</item>
         <item>Odd only: half the lines</item>
-    </string-array>
-    <!-- in the order of Streaming.BIT_RATES -->
-    <string-array name="bit_rates">
-        <item>2.5 Mbit/s</item>
-        <item>4 Mbit/s</item>
     </string-array>
     <!-- in the order of AaGeometry.MODES -->
     <string-array name="aa_video_sizes">
