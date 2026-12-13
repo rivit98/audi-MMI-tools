@@ -55,15 +55,17 @@ constexpr u64 kMaxStreamBytes = ((u64)1 << 31) - 1;
 u32 max_frames(u32 sample_size, u32 hdr_max = 4096);
 
 // ftyp + moov + the mdat header for a stream of declared frames of S bytes
-// at fps (whole frames per second), from the SPS / PPS NAL units (header
-// byte first, no start code). mdat size 0 ("to the end of the file"),
+// at fps (whole frames per second; ntsc: fps x 1000/1001, timescale
+// fps x 1000 and frame duration 1001, so 30 -> 29.97), from the SPS / PPS
+// NAL units (header byte first, no start code). mdat size 0 ("to the end of the file"),
 // unless exact_mdat. data_gap: bytes inside mdat before frame 0 (stco
 // points past them), so the frames start that far into the file - a test of
 // io-media at high read offsets; the caller serves them (any bytes, never
 // read as samples). "" or what is wrong; out = the header (without the gap).
 std::string build_header(const std::vector<u8> &sps, const std::vector<u8> &pps,
                          unsigned fps, u32 sample_size, u32 declared,
-                         std::vector<u8> &out, bool exact_mdat = false, u32 data_gap = 0);
+                         std::vector<u8> &out, bool exact_mdat = false, u32 data_gap = 0,
+                         bool ntsc = false);
 
 // One frame as a sample: its NAL units (Annex-B in, AUDs dropped) with
 // 4-byte big-endian lengths, then a filler NAL up to S bytes. "" or why

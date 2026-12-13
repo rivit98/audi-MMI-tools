@@ -217,7 +217,9 @@ Android Auto's stream needs on top of the phone app's:
     output against the 30.000 fps stream: one frame of surplus every
     33.4 s, the DSP's late-frame window (±83 ms) used up after ~167 s
     (phone-mirroring.md §7.16) [source: RE; the link from there to
-    io-media's stall is not traced].
+    io-media's stall is not traced]. The stream is therefore timed at
+    29.97 fps (30000/1001), and the acks pace the phone to that clock
+    [repo: built, not yet on the car].
   - The stream starts again every ~7 min: 160 KB frames fill io-media's
     2 GiB in 13107 frames, and io-media's clock reaches that length first.
     The new stream's start costs a catch-up. A request too soon after the

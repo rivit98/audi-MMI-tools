@@ -26,11 +26,11 @@ std::string HwStream::start(const HwOptions &o)
 	if (!err.empty())
 		return "stream: " + err;
 	const h264::Sps &s = stream_.sps();
-	log_msg("  hw: %ux%u, profile %u level %u, POC type %u, %u fps, %u-byte frames, "
+	log_msg("  hw: %ux%u, profile %u level %u, POC type %u, %.2f fps, %u-byte frames, "
 	        "%u declared (%.0f min), header %llu bytes, gap fill %s",
-	        s.width, s.height, (unsigned)s.profile, (unsigned)s.level, s.poc_type, o.cfg.fps,
+	        s.width, s.height, (unsigned)s.profile, (unsigned)s.level, s.poc_type, o.cfg.rate(),
 	        stream_.sample_size(), stream_.declared(),
-	        stream_.declared() / (f64)o.cfg.fps / 60.0,
+	        stream_.declared() / o.cfg.rate() / 60.0,
 	        (unsigned long long)stream_.data_off(),
 	        !o.cfg.fill ? "off" : stream_.skips_possible() ? "on" : "impossible for this stream");
 	err = server_.start(o.path.c_str(), &stream_);

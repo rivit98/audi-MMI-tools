@@ -13,7 +13,7 @@
 // Flow control instead of dropping frames: Android Auto sends an IDR only
 // at the start and then rarely (~once a minute), so a dropped frame would
 // freeze the picture until the next one. A frame is acked only when the
-// stream is no more than kAheadMs ahead of its frame clock (30 fps), and
+// stream is no more than kAheadMs ahead of its frame clock (29.97 fps), and
 // the phone sends the next one only after the ack. Frames are still
 // dropped where nothing else works (too big for the frame size, io-media
 // fell behind): then an IDR is asked for (Session::request_idr()).

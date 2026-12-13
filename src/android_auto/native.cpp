@@ -37,7 +37,12 @@ constexpr const char *kPath = "/dev/android_auto/live.mp4";
 // 720x480 Baseline (hello13's): played at 25 fps before the DSP is set for
 // 800 and after it is back, so io-media restarts its capture (native800.h)
 constexpr const char *kSwitchClip = "c13_h264_480.h264";
-constexpr unsigned kFps = 30;                // Android Auto's rate; NTSC on the DSP
+// Android Auto's 30 fps, timed at 29.97 (30000/1001): the DSP shows 30 fps
+// streams as NTSC, 29.97 frames a second, so a stream at 30.000 gains a
+// frame every 33.4 s on its display and io-media falls behind after ~167 s
+// (docs/phone-mirroring.md §7.16). The phone is paced to it by the acks.
+constexpr unsigned kFps = 30;
+constexpr bool kNtsc = true;
 constexpr unsigned kSwitchMs = 4000;         // the 25 fps video, after the picture is on
 constexpr unsigned kStartMs = 1000;          // play -> picture on
 constexpr unsigned kAheadMs = 100;           // acks held while the stream is further ahead of its clock
@@ -307,6 +312,7 @@ bool start_stream(const std::vector<u8> &sps_nal, const std::vector<u8> &pps_nal
 	o.cfg.sps = sps_nal;
 	o.cfg.pps = pps_nal;
 	o.cfg.fps = kFps;
+	o.cfg.ntsc = kNtsc;
 	o.cfg.sample_size = opt.frame_kb * 1024;
 	o.cfg.declared = 0;                     // as many as fit in 2 GiB
 	o.cfg.fill = true;
@@ -529,7 +535,8 @@ void run()
 			log_msg("video: io-media: %s", err.empty() ? ps.first_error.c_str() : err.c_str());
 			again = true;
 		} else if (ps.input_eof || ps.finished ||
-		           live::near_declared_end(ps.max_pos_ms, h->stream().declared(), kFps, kEndMarginMs)) {
+		           live::near_declared_end(ps.max_pos_ms, h->stream().declared(), kFps, kEndMarginMs,
+		                                   kNtsc)) {
 			log_msg("video: io-media at %.1f s of the stream's declared length: starting again",
 			        ps.max_pos_ms / 1000.0);
 			restarts = 0;
@@ -715,7 +722,7 @@ bool may_ack()
 	if (hw && hw->stream().started() && hw->stream().frames() > 0) {
 		const live::Stream &s = hw->stream();
 		i64 clock = (i64)log_ms() - (i64)s.start_ms();
-		i64 at = (i64)((s.frames() - 1) * 1000 / s.config().fps);
+		i64 at = (i64)s.config().frame_ms(s.frames() - 1);
 		ok = at - clock <= (i64)kAheadMs;
 	}
 	unsigned now = log_ms();

@@ -57,7 +57,8 @@ Before the video, and after it, the MMI shows a status page.
   NTSC table. At the end all of it goes back and a 720 video plays 2 s more
   (not shown). Steps and checks: [docs/hw-vid-research.md §3](../../docs/hw-vid-research.md).
 - **Video** ([native.cpp](native.cpp)): each codec config starts an
-  `HwStream` (30 fps, frames padded to `frame_kb`); frames that arrive while
+  `HwStream` (30 fps timed at 29.97, the DSP's NTSC output rate; frames
+  padded to `frame_kb`); frames that arrive while
   it is being made are kept and go in first (Android Auto's first IDR
   follows its codec config at once). 2 s after the graph plays, the
   capture records take 800 samples a line (`SIZE_IN`, held once a second);
@@ -113,6 +114,9 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
+- The stream timed at 29.97 fps (30000/1001) instead of 30.000, the rate the
+  DSP shows it at (docs/phone-mirroring.md §7.16): no catch-ups (and no
+  blinks) after the first ~160 s expected.
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
   car yet; the card pull ends the log.

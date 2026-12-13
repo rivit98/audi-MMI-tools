@@ -359,7 +359,7 @@ u32 max_frames(u32 sample_size, u32 hdr_max)
 
 std::string build_header(const std::vector<u8> &sps, const std::vector<u8> &pps,
                          unsigned fps, u32 sample_size, u32 declared,
-                         std::vector<u8> &out, bool exact_mdat, u32 data_gap)
+                         std::vector<u8> &out, bool exact_mdat, u32 data_gap, bool ntsc)
 {
 	out.clear();
 	h264::Sps s;
@@ -381,11 +381,11 @@ std::string build_header(const std::vector<u8> &sps, const std::vector<u8> &pps,
 	Layout l;
 	l.width = s.width;
 	l.height = s.height;
-	l.timescale = fps * 512;               // 25 fps -> 12800, ffmpeg's choice
-	l.delta = 512;
+	l.timescale = ntsc ? fps * 1000 : fps * 512;   // 25 fps -> 12800, ffmpeg's choice
+	l.delta = ntsc ? 1001 : 512;                    // 30 ntsc -> 30000 / 1001 = 29.97
 	l.declared = declared;
 	l.size = sample_size;
-	l.dur_ms = (u32)((u64)declared * 1000 / fps);
+	l.dur_ms = (u32)((u64)declared * (ntsc ? 1001 : 1000) / fps);
 	l.dur_media = (u32)((u64)declared * l.delta);
 
 	Buf f;

@@ -66,6 +66,8 @@ namespace live {
 struct Config {
 	std::vector<u8> sps, pps;   // NAL units, header byte first, no start code
 	unsigned fps = 25;
+	bool ntsc = false;          // the rate is fps x 1000/1001 (30 -> 29.97): the
+	                            // stream's timing, frame clock and gap fill
 	u32 sample_size = 32768;    // S, every frame padded to it
 	u32 declared = 0;           // frames in the header; 0 = as many as fit in 2 GiB
 	bool fill = true;
@@ -81,6 +83,14 @@ struct Config {
 	unsigned resync_ms = 0;          // frames refused waiting for an IDR this long:
 	                                 // sync_wanted() again, and again (0: never).
 	                                 // A lost or ignored request never stalls it.
+
+	// ms per fps frames: 1000, or 1001 for ntsc
+	unsigned unit_ms() const { return ntsc ? 1001 : 1000; }
+	// When frame k is due after frame 0, in ms (rounded down)
+	u64 frame_ms(u64 k) const { return fps ? k * unit_ms() / fps : 0; }
+	// Frames due in ms (rounded down)
+	u64 frames_in(u64 ms) const { return ms * fps / unit_ms(); }
+	f64 rate() const { return fps * 1000.0 / unit_ms(); }
 };
 
 enum class Push {
@@ -101,11 +111,12 @@ const char *push_name(Push p);
 // catch-up drops frames the clock still counts, so it reaches the end (and
 // ends the stream with INPUT_EOF / FINISHED) before all declared frames
 // are pushed. The stream has to start again before that.
-inline bool near_declared_end(i64 pos_ms, u32 declared, unsigned fps, unsigned margin_ms)
+inline bool near_declared_end(i64 pos_ms, u32 declared, unsigned fps, unsigned margin_ms,
+                              bool ntsc = false)
 {
 	if (pos_ms < 0 || declared == 0 || fps == 0)
 		return false;
-	i64 end_ms = (i64)((u64)declared * 1000 / fps);
+	i64 end_ms = (i64)((u64)declared * (ntsc ? 1001 : 1000) / fps);
 	return pos_ms + (i64)margin_ms >= end_ms;
 }
 

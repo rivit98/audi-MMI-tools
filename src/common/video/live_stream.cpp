@@ -93,7 +93,7 @@ std::string Stream::configure(const Config &c)
 	u32 most = csmp4::max_frames(c.sample_size, 4096 + c.data_gap);
 	declared_ = c.declared == 0 || c.declared > most ? most : c.declared;
 	err = csmp4::build_header(c.sps, c.pps, c.fps, c.sample_size, declared_, header_, false,
-	                          c.data_gap);
+	                          c.data_gap, c.ntsc);
 	if (!err.empty()) {
 		declared_ = 0;
 		return err;
@@ -168,10 +168,10 @@ Push Stream::push(const u8 *annexb, usize n, u64 now_ms, std::string *why)
 		st_.bad++;
 		return fail(Push::Bad, err);
 	}
-	// ahead of the frame clock (frame k due k / fps after the first): drop
+	// ahead of the frame clock (frame k due k / rate after the first): drop
 	// until it is back on it, then go on from an IDR
 	if (started_ && cfg_.shed_ahead_ms != 0) {
-		i64 ahead = (i64)(frames_ * 1000 / cfg_.fps) - (i64)(now_ms - t0_ms_);
+		i64 ahead = (i64)cfg_.frame_ms(frames_) - (i64)(now_ms - t0_ms_);
 		if (!shedding_ && ahead > (i64)cfg_.shed_ahead_ms) {
 			shedding_ = true;
 			st_.sheds++;
@@ -233,7 +233,7 @@ Push Stream::push(const u8 *annexb, usize n, u64 now_ms, std::string *why)
 	if (catching_ && s.idr()) {
 		// the frame clock goes on from this IDR: the dropped stretch is
 		// not filled with skips (more bytes for io-media)
-		u64 at = frames_ * 1000 / cfg_.fps;
+		u64 at = cfg_.frame_ms(frames_);
 		if (now_ms >= at)
 			t0_ms_ = now_ms - at;
 		catching_ = caught_ = false;
@@ -244,7 +244,7 @@ Push Stream::push(const u8 *annexb, usize n, u64 now_ms, std::string *why)
 	need_idr_ = false;
 	idr_waiting_ = false;
 	if (started_) {
-		i64 ahead = (i64)(frames_ * 1000 / cfg_.fps) - (i64)(now_ms - t0_ms_);
+		i64 ahead = (i64)cfg_.frame_ms(frames_) - (i64)(now_ms - t0_ms_);
 		if (ahead > st_.ahead_ms_max)
 			st_.ahead_ms_max = ahead;
 	}
@@ -267,12 +267,12 @@ unsigned Stream::fill(u64 now_ms)
 
 	if (!cfg_.fill || !skip_ok_ || !started_ || need_idr_ || finished_ || header_.empty())
 		return 0;
-	unsigned idle = cfg_.fill_after_ms ? cfg_.fill_after_ms : 1000 / cfg_.fps;
+	unsigned idle = cfg_.fill_after_ms ? cfg_.fill_after_ms : cfg_.unit_ms() / cfg_.fps;
 	if (now_ms < last_push_ms_ + idle)
 		return 0;
-	// frames due by now on the frame clock (frame k at k / fps after the
+	// frames due by now on the frame clock (frame k at k / rate after the
 	// first); fill up to one short of it, never past
-	u64 due = (now_ms - t0_ms_) * cfg_.fps / 1000 + 1;
+	u64 due = cfg_.frames_in(now_ms - t0_ms_) + 1;
 	while (frames_ + 1 < due && frames_ < declared_) {
 		unsigned max_fn = 1u << sps_.log2_max_frame_num;
 		unsigned max_poc = 1u << sps_.log2_max_poc_lsb;
@@ -426,7 +426,7 @@ i64 Stream::shown_frame(i64 pos_ms, bool *from_reader)
 		*from_reader = false;
 	if (pos_ms < 0)
 		return -1;
-	i64 k = (i64)((u64)pos_ms * cfg_.fps / 1000);
+	i64 k = (i64)cfg_.frames_in((u64)pos_ms);
 	if (reading_ < 0)
 		return k;                       // no read position: the clock only
 	if (st_.catch_ups == 0 && k < reading_) {

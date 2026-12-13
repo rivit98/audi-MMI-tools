@@ -1468,6 +1468,63 @@ void test_paced()
 
 // 132 KB frames: 15887 declared at 25 fps (635.48 s). io-media ends such a
 // stream at position ~635.5 s even with frames still unpushed (catch-ups).
+// 30 fps timed at 29.97 (30000/1001), the DSP's NTSC output rate: the
+// header, the frame clock and the gap fill
+static void test_ntsc()
+{
+	std::vector<u8> hdr;
+	CHECK_OK(csmp4::build_header(kSps, kPps, 30, 8192, 1000, hdr, true, 0, true));
+	std::vector<u8> file = hdr;
+	file.insert(file.end(), 1000 * 8192, 0);
+	csmp4::Info m;
+	CHECK_OK(csmp4::parse(file.data(), file.size(), file.size(), m));
+	CHECK_EQ(m.timescale, 30000);
+	CHECK_EQ(m.delta, 1001);
+	CHECK(m.fps() > 29.96 && m.fps() < 29.98);    // io-media's 2997 band (FUN_080d0f60)
+	CHECK_OK(csmp4::build_header(kSps, kPps, 30, 8192, 1000, hdr, true));
+	file = hdr;
+	file.insert(file.end(), 1000 * 8192, 0);
+	CHECK_OK(csmp4::parse(file.data(), file.size(), file.size(), m));
+	CHECK(m.fps() > 29.99 && m.fps() < 30.01);    // not ntsc: 30.000 as before
+
+	live::Config c = cfg(8192, 0, true, 128);
+	c.fps = 30;
+	c.ntsc = true;
+	CHECK_EQ(c.unit_ms(), 1001);
+	CHECK_EQ(c.frame_ms(30), 1001);
+	CHECK_EQ(c.frame_ms(1000), 33366);
+	CHECK_EQ(c.frames_in(33366), 999);
+	CHECK_EQ(c.frames_in(33367), 1000);
+	CHECK(c.rate() > 29.97 && c.rate() < 29.971);
+
+	h264::Sps s;
+	h264::parse_sps(kSps.data(), kSps.size(), s);
+	// a sender on the 29.97 clock is never filled
+	live::Stream on;
+	CHECK_OK(on.configure(c));
+	std::vector<u8> f;
+	for (unsigned k = 0; k < 3000; k++) {
+		f = k == 0 ? idr_au(s, kSps, kPps) : p_au(s, k % 16);
+		u64 t = c.frame_ms(k);
+		CHECK((int)on.push(f.data(), f.size(), t) == (int)live::Push::Ok);
+		on.fill(t + 15);
+		on.fill(c.frame_ms(k + 1) - 1);
+	}
+	CHECK_EQ(on.stats().skips, 0);
+	// a pause is filled at 29.97: 3000 frames by 100.1 s, not 3003
+	live::Stream gap;
+	CHECK_OK(gap.configure(c));
+	f = idr_au(s, kSps, kPps);
+	gap.push(f.data(), f.size(), 0);
+	gap.fill(100100);
+	CHECK_EQ(gap.frames(), 3000);
+
+	CHECK(!live::near_declared_end(997999, 30000, 30, 3000, true));   // ends at 1001 s
+	CHECK(live::near_declared_end(998000, 30000, 30, 3000, true));
+	CHECK(!live::near_declared_end(996999, 30000, 30, 3000));         // 30.000: at 1000 s
+	CHECK(live::near_declared_end(997000, 30000, 30, 3000));
+}
+
 static void test_near_declared_end()
 {
 	CHECK(!live::near_declared_end(-1, 15887, 25, 3000));
@@ -1532,5 +1589,6 @@ int main()
 	test_with_clip();
 	test_paced();
 	test_near_declared_end();
+	test_ntsc();
 	CHECK_DONE();
 }

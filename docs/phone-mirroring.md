@@ -1338,4 +1338,6 @@ this: PAL at 27 MHz is exactly 25 Hz, and the receiver's reads fall behind
 steadily (~24.7 frames a second), not in single stalls.
 
 A stream timed at 29.97 (timescale 30000, sample duration 1001) gets the
-same NTSC output with no drift.
+same NTSC output with no drift. `live::Config::ntsc` (common/video/
+live_stream.h) times the header, the frame clock and the gap fill that
+way; android_auto uses it [unverified on the car].
