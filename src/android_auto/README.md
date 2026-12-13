@@ -98,9 +98,10 @@ Before the video, and after it, the MMI shows a status page.
 - Android Auto's 800×480 on screen (native 800) at ~30 fps, lag median
   ~345 ms (MMI side). CPU: app 30–40 %, the unit ~80 %.
 - The IDR request: the phone sends an IDR 0.7–1.0 s after it.
-- 160 KB frames at 30 fps: io-media 0–1 frames behind; from ~3 min a
-  catch-up every 30–70 s, not noticed. Every start has one (io-media
-  starts reading late).
+- 160 KB frames at 30 fps: io-media 0–1 frames behind. Every start has a
+  catch-up (io-media starts reading late).
+- The restart every ~7 min (io-media's 2 GiB at 160 KB a frame): the
+  picture comes back by itself within ~4 s.
 - The picture rectangle: `inset` (12,0–889,480) shows the whole picture
   across the panel; `full` loses a few columns at the left, `auto` and
   `whole` leave a black band at the right.
@@ -108,22 +109,20 @@ Before the video, and after it, the MMI shows a status page.
   camera, the picture taken back ~1 s after it; the camera looks normal.
 - Night mode from the car's GPS time: Android Auto turns dark.
 - The car's GPS as Android Auto's location: asked for, one a second
-  (log: `aa: first location sent`, the `locations` count in `stats:`).
+  (log: `aa: first location sent`, the `locations` count in `stats:`); Maps shows the car in the right place (with the phone's own
+  location setting on).
 
 **Built, not yet on the car**
-- The restart every ~7 min (io-media's 2 GiB at 160 KB a frame): its
-  catch-up's IDR request was rate-limited and lost, so the new stream refused
-  every frame and the screen stayed black. Now a request that comes too soon
-  waits, and a stream still refusing frames for an IDR asks again every
-  2.5 s (log: `IDR wanted (none came, asking again)`; the stream-ended line
-  counts them as `IDR asked again`).
-- Whether Maps shows the car's position (and keeps it with the phone's own
-  location off).
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
   car yet; the card pull ends the log.
 
 **Doesn't work / open**
+- From ~160 s into each stream, a catch-up every ~30–40 s, each a ~0.5 s
+  black blink: the IDR request (video focus native, then projected) makes
+  the phone restart its video, and its first IDR is a blank frame.
+- Started right after audi_stream_receiver in the same power cycle (card
+  pulled to end it), the app hung at its first io-media call: no picture.
 - Stock, without the 800 setup, the DM642 shows nothing from an 800-wide coded picture.
 - Ack pacing at a fixed 25 fps makes the phone queue frames (4–7 fps, growing lag).
 - Once, the rear camera stopped working at the end of a run

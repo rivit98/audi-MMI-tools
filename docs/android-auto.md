@@ -183,9 +183,9 @@ Android Auto's stream needs on top of the phone app's:
   destination 0,0–720,480, the picture filled the panel's height but only
   ~80 % of its width, black on the right, round icons ~0.82 as wide as tall
   [repo: photos on the car]. That is io-media's scale of 720 / 800 on the
-  destination (hw-vid-research.md §3.6). The main knob cycles `full`
-  (0,0–889,480), `inset` (12,0–889,480), `auto` and `whole` [repo: on the
-  car]. `full` fills the panel but loses a few columns at the left (the
+  destination (hw-vid-research.md §3.6). Four rectangles were compared
+  on the car (`rect=`): `full` (0,0–889,480), `inset` (12,0–889,480),
+  `auto` and `whole` [repo]. `full` fills the panel but loses a few columns at the left (the
   panel's hidden edge); `inset` shows the whole picture and is the default;
   `auto` and `whole` leave a black band at the right. The ruler clip gives
   the same order (hw-vid-research.md §3.6).
@@ -206,16 +206,30 @@ Android Auto's stream needs on top of the phone app's:
   - When little changes on screen, the phone sends only 11–24 frames a
     second; the gap fill keeps the stream at 30.
   - From ~3 min into a stream, a catch-up every 30–70 s (6 frames refused,
-    the IDR 0.7–0.8 s after the request); not noticed on screen.
+    the IDR 0.7–0.8 s after the request). Each one shows as a black
+    blink of ~0.5 s, then the whole picture is back [repo: 13 in a ~10 min
+    run, every 32–43 s from ~160 s into each stream, matching what was
+    seen]. The black is the phone's: the IDR request makes it stop and
+    start its video, and its first IDR after the START is a ~1.1 KB blank
+    frame; Android Auto draws its screen again in the frames after it
+    [repo: every requested IDR was 1144 bytes, the unrequested ones
+    44–66 KB]. So each catch-up costs a blink however few frames it drops.
   - The stream starts again every ~7 min: 160 KB frames fill io-media's
     2 GiB in 13107 frames, and io-media's clock reaches that length first.
-    The new stream's start costs a catch-up. It came less than 3 s after
-    the "new stream" IDR request, so its own request was rate-limited
-    and then lost: no IDR came, every frame was refused, and the screen
-    stayed black. Fixed, not yet on the car: a request too soon after the
+    The new stream's start costs a catch-up. A request too soon after the
     last one waits and goes out later (`live::IdrRequest`, shared with
     audi_stream_receiver), and a stream still refusing frames for an IDR
-    asks again every 2.5 s (`live::Config::resync_ms`).
+    asks again every 2.5 s (`live::Config::resync_ms`). On the car the
+    restart's IDR came 267 ms after its request, the catch-up right after
+    it got its IDR ~3 s later, and the picture came back by itself
+    [repo]. Before (a request lost to the rate limit), every frame was
+    refused and the screen stayed black.
+  - Started in the same power cycle right after audi_stream_receiver had
+    been stopped by pulling the card, the app hung at its first io-media
+    call: the switch video's stream was made (`hw:` line), but no
+    `player: graph` line, no VCAP enable in slog, no picture, and the
+    phone got few acks (2–4 fps) [repo: one run]. Started after a power
+    cycle it works. Why io-media didn't answer is open.
 
 ### 4.3 Phone relay: the phone app's Android Auto mode
 
@@ -301,11 +315,12 @@ NDK). Differences from the car app:
 - **Frame rate and stream settings.** Android Auto sends up to 30 fps; the
   GPU's frame clock draws exactly "Max fps" a second into the encoder (at
   most 25, the MMI's stream rate) and drops the rest. No ack pacing
-  (`fps=0`): the acks go at once. "Max fps", "H.264 rate", "Night mode",
-  "Lines" and "Keep screen on" are the app's stream settings. "Lines" is the
+  (`fps=0`): the acks go at once. "Max fps", "Night mode", "Lines" and
+  "Keep screen on" are the app's stream settings; the H.264 rate is fixed
+  at 4 Mbit/s (docs/phone-mirroring.md §7.13). "Lines" is the
   MMI's deinterlacing (`WEAVE` / `ODD ONLY`, docs/phone-mirroring.md §7.4):
   sent as `deint=` in STREAM_SETTINGS, switched at once, no restart. A
-  new rate or bit rate gets a new encoder that the GPU draws into
+  new frame rate gets a new encoder that the GPU draws into
   (`GlScaler.retarget`); the decoder keeps running, so Android Auto never
   notices, and only the MMI restarts its stream.
 - **Audio.** Only the system-sound sink is advertised (open-headunit's Self

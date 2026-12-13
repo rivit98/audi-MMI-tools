@@ -214,6 +214,26 @@ The older line tables (port720 / port800):
 What the tests found [confirmed on the car; details in
 docs/hw-vid-research.md §3]:
 
+- `w768` (filmed): io-media takes a source past 720 (`src 0,0-768,480:
+  set`), but it doesn't help. G (800 in / 720 out, src 720, as
+  android_auto) shows the whole ruler to ~790 with its red right stripe.
+  H (800 in / 768 out, src 768) ends near 750, without the red stripe,
+  with a black band at the right. I (768 out, src 720) is zoomed: the
+  picture fills the panel but ends near 750 (the "700" label cut at the
+  edge), so the source counts capture samples. Sharpness G vs H vs `ana`
+  could not be told from the film (about one camera pixel per panel
+  pixel).
+- `ana`: the 800 ruler squeezed to 720 plays at 30 fps (0 refused, lag
+  median ~314 ms) and shows the whole ruler, both edge stripes included.
+- `lag`: `SIZE_IN` adds no lag (`lag800` ~551–566 ms median in every 5 s
+  window, before, during and after `SIZE_IN` 800 at 20–40 s). The extra
+  ~200 ms is set at a stream's start and is not in our ring (io-media 0–2
+  frames behind in every stream): `lag800b` ~538 ms, `lag800c`, started
+  right after it with the same settings, ~338 ms. The slow streams
+  (`lag800`, `lag800b`, `w768`, both kicks, both `back25`) each started
+  after the status page; the fast ones (`lag800c`, both `after720`)
+  right after another stream, except `ana` (~314 ms, after the status
+  page, the first stream since boot) [inferred].
 - `fit` (filmed): every rectangle went in, x2 up to 905 included. 0–889
   keeps the red stripe and loses the green; 12–889 shows both (the red at
   the panel's edge, blended with the cyan); shifted 1:1 by 8 / 12 / 16 the
