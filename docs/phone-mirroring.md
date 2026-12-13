@@ -961,8 +961,9 @@ bits [inferred]; 2.5 Mbit/s could blur text. Higher rates cost bigger IDRs, fram
 - Whether lag grows on the phone side over long sessions, and whether the
   1:1 mode's visible lag is on the phone (whole-delay photo, `adb logcat`).
 - Why io-media falls behind ~160–190 s into a stream. Not the byte offset
-  (128 KB slots passed 512 MiB first); time since the stream started,
-  or something io-media counts per frame, is left [inferred].
+  (128 KB slots passed 512 MiB first). At 30 fps the DSP's 29.97 Hz output
+  fits the timing (§7.16); at 25 fps (PAL, exactly 25 Hz) the cause is
+  still open.
 - **Uneven motion** ("frames back and forth" while the map scrolls): three
   candidates, none measured yet [inferred]. (1) Android Auto renders 30 fps
   and the phone's 25 Hz frame clock keeps the newest frame on each tick,
@@ -1265,11 +1266,10 @@ them:
   resync, at most every 30 s; the IDR frame is requested once the DSP's
   queue is empty.
 
-Lag then stays around 190 ms and never goes above ~350 ms. Whether this
-explains io-media falling behind (§7.13) is open: the onset there is not
-a byte offset (it moved past 512 MiB with 128 KB slots) [confirmed]. io-media keeps the DSP's
-messages to itself, so the nearest stand-in for the watchdog is the TIME
-position io-media reports.
+Lag then stays around 190 ms and never goes above ~350 ms. On this unit the
+DSP's clock is real time and its output runs at 29.97 Hz for 30 fps
+streams (§7.16). io-media keeps the DSP's messages to itself, so the
+nearest stand-in for the watchdog is the TIME position io-media reports.
 
 **Frames without a time stamp.** Their `avSyncShowFrame` shows a frame
 whose time stamp is −1 straight away, with no lateness check ("Show Vid no
@@ -1288,3 +1288,54 @@ has the same weakness is unknown.
 columns. Their attempt to get the full 800 with more DSP patches gave line
 noise. This agrees with §7.14: every DSP picture is at most 720 wide on
 the wire.
+
+### 7.16 The DSP's display timing (30 vs 29.97 fps)
+
+Static RE of io-media-nvidia (SH4) and `NvDspCodecs.elf` (C64x, the
+`.nvidia.dspcode` records laid out at their addresses, IDA `tms320c6`).
+Confirmed in the binaries unless marked.
+
+- **io-media tells 29.97 and 30 apart.** `FUN_080d0f60` (called by the
+  configure slot 0x080d1760) turns the stream's frame rate (from the MP4
+  timescale and sample duration) into the fps×100 that goes to the DSP:
+  7.4–7.6 → 750, 9.9–10.1 → 1000, 14.9–15.1 → 1500, 23.9–24.1 → 2400,
+  24.9–25.1 → 2500, 29.96–29.98 → 2997, 29.98–30.1 → 3000; other rates
+  are refused ("Unsupported video frame rate").
+- **The DSP's output runs at 29.97 frames a second for 29.97 and 30.**
+  VideoStart (0x8085fd3c) picks the TV standard and a field period in
+  90 kHz ticks: 30 → NTSC, 1501 ticks (59.94 fields a second); 25 → PAL,
+  1800; 24 → NTSC, 1875; any other rate → NTSC, each frame queued
+  (int)(30 / fps) times, field period 90000 / (2 × fps × that). 29.97 gives
+  NTSC, 1501 and one copy, the same as 30. The only other difference: for
+  30, a flag (0x808f3d30) turns on picture-structure handling (field and
+  repeat flags, 0x80860c84) when word +0x84 of the codec object is 0x600; at
+  other rates each frame is queued as its two fields. The NTSC signal
+  itself is 858 × 525 samples at 27 MHz: 29.97 Hz.
+- **The DSP's clock is real time.** The AV sync clock (0x80829648) adds
+  90 ticks per millisecond of a DSP timer (times the speed); it does not
+  count fields. io-media's `TIME` position follows it, which is why the
+  MMI-side lag stays flat.
+- **The display takes one frame per frame slot, not by time stamp.** For
+  each frame slot the video mixer (0x80822384) asks the AV sync check
+  (0x8082ab30) about the oldest decoded frame: shown at once if its time
+  stamp is less than T ahead of the clock, kept (the last picture repeats)
+  if T or more ahead, dropped if T or more behind (the next one is checked
+  in the same slot). T is five field periods (0x8082a854: 7505 ticks =
+  83 ms at 30 fps). A stream starts with the clock set to the first time
+  stamp − T (0x8082a254), so the first frame sits at the early edge.
+
+**So a 30.000 fps stream drifts against the output** [inferred from the
+above]: frames come 30.000 times a second and leave 29.97 times, each one
+shown 1 ms later against the clock per second of stream. From 83 ms early
+to 83 ms late takes ~167 s; from then on one frame in 1001 is dropped late
+(one every 33.4 s). Until then the extra frames (one per 33.4 s, five by
+~167 s) wait in the DSP's display queue, and the video port has six frame
+buffers. android_auto's catch-ups follow that clock: the first one
+140–167 s into a stream, then one every 32–43 s (§7.13, android-auto.md
+§4.1). How a full queue or a late drop turns into io-media not reading for
+over 200 ms is not traced. audi_stream_receiver's 25 fps streams don't fit
+this: PAL at 27 MHz is exactly 25 Hz, and the receiver's reads fall behind
+steadily (~24.7 frames a second), not in single stalls.
+
+A stream timed at 29.97 (timescale 30000, sample duration 1001) gets the
+same NTSC output with no drift.

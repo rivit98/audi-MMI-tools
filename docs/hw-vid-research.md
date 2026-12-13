@@ -481,9 +481,9 @@ Horizontal detail is 90 % of native. For UI text that is the only loss
 against a true 800×480.
 
 What could break: the NTSC frame rate is 29.97 Hz, so a 30.000 fps
-stream runs ~1 frame per 33 s ahead of the DSP's output clock; expect
-either a dropped frame that often or slowly growing lag [inferred]. The
-receiver's catch-up logic already handles the latter.
+stream runs one frame per 33.4 s ahead of the DSP's output; after ~167 s
+the DSP drops one late frame that often (phone-mirroring.md §7.16). A
+29.97 fps stream (timescale 30000, duration 1001) avoids it.
 
 ---
 
