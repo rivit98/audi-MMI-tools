@@ -1,5 +1,6 @@
 // session.cpp - see session.h.
 #include "session.h"
+#include "navstatus.h"
 #include "types.h"
 
 #include <cstdio>
@@ -94,6 +95,7 @@ const std::vector<i32> kKeycodes = {
 };
 
 constexpr unsigned kPongWarnMs = 10000;
+constexpr unsigned kNavPositionLogMs = 5000;   // turn-by-turn position: at most one line per 5 s
 
 u16 be16(const u8 *p)
 {
@@ -119,6 +121,7 @@ const char *channel_name(u8 ch)
 	case kChGuidanceAudio: return "guidance audio";
 	case kChSystemAudio:   return "system audio";
 	case kChMic:           return "microphone";
+	case kChNavStatus:     return "navigation status";
 	}
 	return "?";
 }
@@ -198,6 +201,8 @@ bool Session::channel_known(u8 ch) const
 		return cfg_.audio && cfg_.audio_media;
 	case kChSystemAudio:
 		return cfg_.audio;
+	case kChNavStatus:
+		return cfg_.nav_status;
 	}
 	return false;
 }
@@ -291,6 +296,14 @@ std::vector<u8> Session::discovery_response() const
 		sensors.msg(1, s3);
 	}
 	r.msg(1, service(kChSensor, 2, sensors));
+
+	// turn-by-turn data for a cluster (NavigationStatusService: minimum
+	// interval, type ENUM = data, no pictures)
+	if (cfg_.nav_status) {
+		pb::Writer nav;
+		nav.i(1, cfg_.nav_interval_ms).u(2, nav::kTypeEnum);
+		r.msg(1, service(kChNavStatus, 8, nav));
+	}
 
 	// input (InputSourceService: keycodes, a touch screen the size of the video)
 	pb::Writer input, touch;
@@ -403,6 +416,8 @@ void Session::on_message(u8 ch, u8 flags, const std::vector<u8> &m)
 		on_sensor(id, p, n);
 	else if (ch == kChInput)
 		on_input(id, p, n);
+	else if (ch == kChNavStatus)
+		on_nav(id, p, n);
 	else
 		on_media(ch, id, p, n);
 }
@@ -794,6 +809,39 @@ void Session::set_location(const Location &l)
 	if (stats_.locations++ == 0)
 		log_msg("aa: first location sent (%.5f, %.5f, +-%u m)", (f64)l.lat_e7 / 1e7, (f64)l.lon_e7 / 1e7,
 		        (unsigned)(l.accuracy_mm / 1000));
+}
+
+// The phone's turn-by-turn data: logged, not answered. Each message type's
+// first one with its bytes (to check the decoding), then only changes, the
+// position (every distance update) at most every kNavPositionLogMs: SD
+// writes are slow.
+void Session::on_nav(u16 id, const u8 *p, usize n)
+{
+	stats_.nav_messages++;
+	std::string text = nav::describe(id, p, n);
+	stats_.nav_last = text;
+	if (id < nav::kStart || id > nav::kPosition) {
+		log_unknown(kChNavStatus, id, n);
+		return;
+	}
+	unsigned k = id - nav::kStart;
+	unsigned now = host_.now_ms();
+	if (!nav_logged_[k]) {
+		nav_logged_[k] = true;
+		nav_seen_[k] = text;
+		if (id == nav::kPosition)
+			nav_pos_ms_ = now;
+		log_msg("aa: nav %s [%zu bytes: %s]", text.c_str(), n, nav::hex(p, n, 96).c_str());
+		return;
+	}
+	if (text == nav_seen_[k])
+		return;
+	if (id == nav::kPosition && now - nav_pos_ms_ < kNavPositionLogMs)
+		return;
+	nav_seen_[k] = text;
+	if (id == nav::kPosition)
+		nav_pos_ms_ = now;
+	log_msg("aa: nav %s", text.c_str());
 }
 
 void Session::on_input(u16 id, const u8 *, usize n)

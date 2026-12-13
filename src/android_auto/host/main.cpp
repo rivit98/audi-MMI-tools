@@ -16,8 +16,13 @@
 // when the bus changes (the phone re-enumerating) the process starts over
 // (execv), like tools/aoa_host.py.
 //
-// usage: aa_host [--out DIR] [--cert DIR] [--play] [--no-audio] [--version M.m] [--tls N] [--fps N]
-//                [--margins W H] [--ui-config] [--aspect E4] [--dpi N] [--location LAT,LON] [--location-for S]
+// usage: aa_host [--out DIR] [--cert DIR] [--play] [--no-audio] [--system-audio] [--no-nav]
+//                [--version M.m] [--tls N] [--fps N] [--margins W H] [--ui-config] [--aspect E4]
+//                [--dpi N] [--location LAT,LON] [--location-for S]
+//   --system-audio offer only the system sound sink, as the car app does by
+//                  default (the phone plays music and navigation itself)
+//   --no-nav       don't offer the turn-by-turn service (default: offered,
+//                  its messages logged as "aa: nav" lines, navstatus.h)
 //   --fps N  ack video frames at most N per second (default 25, 0 = at once)
 //   --margins W H  VideoConfiguration width_margin / height_margin
 //   --ui-config    also ui_config margins (right W, bottom H): UI area top-left
@@ -302,12 +307,13 @@ void run_session(Accessory &a, const aa::Config &cfg, const std::string &cert, c
 			last_stats = log_ms();
 			const aa::Stats &st = s.stats();
 			log_msg("stats: video %llu frames %llu KB, audio %llu/%llu/%llu KB, rtt %u ms, pings %u/%u; "
-			        "pace %u fps: %llu acks held (max %u ms), frame age +%u ms (max +%u ms); %llu locations",
+			        "pace %u fps: %llu acks held (max %u ms), frame age +%u ms (max +%u ms); %llu locations; "
+			        "%llu nav",
 			        (unsigned long long)st.video_frames, (unsigned long long)(st.video_bytes >> 10),
 			        (unsigned long long)(st.audio_bytes[0] >> 10), (unsigned long long)(st.audio_bytes[1] >> 10),
 			        (unsigned long long)(st.audio_bytes[2] >> 10), st.last_rtt_ms, st.pongs, st.pings_sent,
 			        cfg.video_fps, (unsigned long long)st.acks_held, st.ack_wait_ms_max, st.age_ms,
-			        st.age_ms_max, (unsigned long long)st.locations);
+			        st.age_ms_max, (unsigned long long)st.locations, (unsigned long long)st.nav_messages);
 		}
 	}
 	if (quit && s.phase() == aa::Phase::Running) {
@@ -341,6 +347,10 @@ int main(int argc, char **argv)
 			play = true;
 		else if (a == "--no-audio")
 			cfg.audio = false;
+		else if (a == "--system-audio")
+			cfg.audio_media = false;
+		else if (a == "--no-nav")
+			cfg.nav_status = false;
 		else if (a == "--version" && i + 1 < argc && std::sscanf(argv[++i], "%u.%u", &m, &n) == 2) {
 			cfg.version_major = (u16)m;
 			cfg.version_minor = (u16)n;
@@ -368,7 +378,7 @@ int main(int argc, char **argv)
 			loc.for_s = (unsigned)std::atoi(argv[++i]);
 		else {
 			std::fprintf(stderr, "usage: %s [--out DIR] [--cert DIR] [--play] [--no-audio] "
-			                     "[--version M.m] [--tls N] [--fps N] [--margins W H] [--ui-config] "
+			                     "[--system-audio] [--no-nav] [--version M.m] [--tls N] [--fps N] [--margins W H] [--ui-config] "
 			                     "[--aspect E4] [--dpi N] [--location LAT,LON] [--location-for S]\n", argv[0]);
 			return 2;
 		}

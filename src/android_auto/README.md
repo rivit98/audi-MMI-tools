@@ -9,7 +9,7 @@ Before the video, and after it, the MMI shows a status page.
 
 - **Run:** `android_auto <sd_path> [audio=0|1|all] [video=800|off]
   [rect=full|inset|auto|whole] [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1]
-  [night=auto|day|night]` — runs until the SD card is pulled or
+  [night=auto|day|night] [nav=0|1]` — runs until the SD card is pulled or
   SIGTERM/INT/HUP.
   - `audio=`: by default only Android Auto's system sounds are offered, so
     the phone plays music and navigation itself (its speaker, or Bluetooth
@@ -17,6 +17,11 @@ Before the video, and after it, the MMI shows a status page.
     (the app counts and drops all sound); `0` offers none.
   - `night=`: `auto` (default) from the car's GPS time and position, `day`
     or `night` fixed.
+  - `nav=0`: don't offer Android Auto's turn-by-turn service. By default it
+    is offered as data (maneuver, road, lanes, distances, ETA) and each
+    message is logged as an `aa: nav` line ([navstatus.h](navstatus.h)):
+    the first of each type with its bytes, then each change, the position
+    at most every 5 s. The `stats:` line counts them (`N nav`).
   - `video=off`: the video is counted and dropped, nothing is patched.
   - `rect=`: io-media's picture rectangle (default `inset`; `full`, `auto`,
     `whole`). Destinations in [native800.h](../common/v800/native800.h).
@@ -116,6 +121,11 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
+- Turn-by-turn logging (`nav=1`, default): does Maps send its maneuvers
+  with only the system sound sink offered, and which messages (the current
+  `STATE` / `CURRENT_POSITION` or the older `TURN_EVENT` /
+  `DISTANCE_EVENT`)? Desk first: `make aa-host AA_HOST_ARGS="--play
+  --system-audio"`.
 - The stream timed at 29.97 fps (30000/1001) instead of 30.000, the rate the
   DSP shows it at (docs/phone-mirroring.md §7.16): no catch-ups (and no
   blinks) after the first ~160 s expected.

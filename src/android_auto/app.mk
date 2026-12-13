@@ -12,6 +12,7 @@ AA_PROTO     := third_party/aasdk-proto
 AA_PROTO_SHA := 095c1088225c88032b1b29a415df13a0b12a87bf80e07747d872aaa4151501f4
 AA_INC       := -Isrc/android_auto -Isrc/common/mbedtls -I$(MBEDTLS)/include '-DMBEDTLS_CONFIG_FILE="mbedtls_config.h"'
 AA_CORE      := $(wildcard src/android_auto/*.h) src/android_auto/session.cpp src/android_auto/tls.cpp \
+                src/android_auto/navstatus.cpp \
                 src/common/usb_chunk.h src/common/pb.h
 
 build/android_auto: $(call dir_src,android_auto) $(AA_CORE) $(call commonxx,aoa_host) $(CAMERA) \

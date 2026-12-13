@@ -31,6 +31,7 @@ FLAG_CONTROL = 0x04
 CTRL = "aap_protobuf.service.control.message."
 MEDIA = "aap_protobuf.service.media."
 SENSOR = "aap_protobuf.service.sensorsource.message."
+NAV = "aap_protobuf.service.navigationstatus.message."
 
 # What the head unit sends, by channel: message id -> type. Ids 1 and 3 on
 # the control channel (version, TLS) are raw bytes, not protobuf.
@@ -112,6 +113,38 @@ def prepare(d: Path, proto_root: Path) -> None:
     put("sensor_speed", msg(SENSOR + "SensorRequest")(type=3, min_update_period=100))
     put("sensor_location", msg(SENSOR + "SensorRequest")(type=1, min_update_period=1000))
     put("key_binding", msg(MEDIA + "sink.message.KeyBindingRequest")(keycodes=[19, 20, 23, 65536]))
+    # turn-by-turn (navstatus.h): what Maps sends on the navigation status channel
+    put("nav_status", msg(NAV + "NavigationStatus")(status=1))  # ACTIVE
+    state = msg(NAV + "NavigationState")()
+    s1 = state.steps.add()
+    s1.maneuver.type = 8  # TURN_NORMAL_RIGHT
+    s1.road.name = "D\u0142uga"
+    lane = s1.lanes.add()
+    lane.lane_directions.add(shape=1)  # STRAIGHT
+    lane.lane_directions.add(shape=5, is_highlighted=True)  # NORMAL_RIGHT
+    s1.lanes.add().lane_directions.add(shape=5, is_highlighted=True)
+    s1.cue.alternate_text.extend(["Turn right", "Right"])
+    s2 = state.steps.add()
+    s2.maneuver.type = 32  # ROUNDABOUT_ENTER_AND_EXIT_CW
+    s2.maneuver.roundabout_exit_number = 2
+    s2.maneuver.roundabout_exit_angle = 90
+    state.destinations.add(address="Rynek 1, Krak\u00f3w")
+    put("nav_state", state)
+    pos = msg(NAV + "NavigationCurrentPosition")()
+    pos.step_distance.distance.meters = 350
+    pos.step_distance.distance.display_value = "350"
+    pos.step_distance.distance.display_units = 1  # METERS
+    pos.step_distance.time_to_step_seconds = 25
+    dd = pos.destination_distances.add(estimated_time_at_arrival="14:35", time_to_arrival_seconds=840)
+    dd.distance.meters = 12300
+    dd.distance.display_value = "12.3"
+    dd.distance.display_units = 3  # KILOMETERS_P1
+    pos.current_road.name = "A4"
+    put("nav_position", pos)
+    put("nav_turn", msg(NAV + "NavigationNextTurnEvent")(
+        road="Main St", turn_side=2, event=4, image=b"\x89PNG\r\n\x1a\n" + bytes(8), turn_angle=90))
+    put("nav_distance", msg(NAV + "NavigationNextTurnDistanceEvent")(
+        distance_meters=350, time_to_turn_seconds=25, display_distance_e3=350000, display_distance_unit=1))
     print(f"check_aa_proto: {len(list(phone.iterdir()))} phone messages written")
 
 

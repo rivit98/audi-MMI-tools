@@ -23,7 +23,7 @@
 // Writes <sd>/var/android_auto.log (the previous run's: android_auto.prev.log).
 //
 // usage: android_auto <sd_path> [audio=0|1|all] [video=800|off] [rect=full|inset|auto|whole]
-//                     [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night]
+//                     [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night] [nav=0|1]
 //   audio=1     (default) offer only Android Auto's system sounds: the phone
 //               then plays music and navigation itself (its speaker, or
 //               Bluetooth to the car). audio=all also offers media and
@@ -42,6 +42,9 @@
 //               time and position, night from sunset + 15 min to sunrise -
 //               15 min, as the phone app's NightMode.kt; day until the first
 //               fix); day / night: fixed
+//   nav=0       don't offer the turn-by-turn service (default 1: Android
+//               Auto's maneuvers, roads, lanes and distances, logged as
+//               "aa: nav" lines; navstatus.h)
 #include "types.h"
 #include <cstdarg>
 #include <cstdio>
@@ -329,11 +332,12 @@ private:
 		if (now - last_log_ >= kStatsEveryMs && session_->phase() == aa::Phase::Running) {
 			last_log_ = now;
 			log_msg("stats: video %llu frames, %u.%u fps, %u kbit/s; audio %llu/%llu/%llu KB; "
-			        "rtt %u ms, pings %u/%u, phone's pings %u; out queue %zu B; %llu locations",
+			        "rtt %u ms, pings %u/%u, phone's pings %u; out queue %zu B; %llu locations; %llu nav",
 			        (unsigned long long)s.video_frames, fps10 / 10, fps10 % 10, kbps,
 			        (unsigned long long)(s.audio_bytes[0] >> 10), (unsigned long long)(s.audio_bytes[1] >> 10),
 			        (unsigned long long)(s.audio_bytes[2] >> 10), s.last_rtt_ms, s.pongs, s.pings_sent,
-			        s.pings_answered, aoa_host::out_pending(), (unsigned long long)s.locations);
+			        s.pings_answered, aoa_host::out_pending(), (unsigned long long)s.locations,
+			        (unsigned long long)s.nav_messages);
 			// pacing over the last window: acks held / frames, average and
 			// max wait; frame age now (growing = queueing on the phone)
 			log_msg("pace: %u fps cap, %llu of %llu acks held, avg %llu ms, max %u ms; frame age +%u ms "
@@ -681,6 +685,8 @@ void render(struct canvas *c, const Status &s, const std::deque<std::string> &lo
 		     (unsigned long long)(st.audio_bytes[2] >> 10));
 	if (st.pings_sent > 0)
 		line(c, col2, y, kText, "Ping: %u ms, %u of %u answered", st.last_rtt_ms, st.pongs, st.pings_sent);
+	if (!st.nav_last.empty())
+		line(c, col2, y, kText, "Nav: %.90s", st.nav_last.c_str());
 
 	// below: error, hint, previous session, the log
 	y = std::max(y, steps_bottom) + 4;
@@ -771,6 +777,8 @@ bool parse_args(int argc, char *argv[], Options &o)
 			o.video.size_in = a[7] != '0';
 		else if (std::strncmp(a, "gps=", 4) == 0)
 			o.cfg.location = a[4] != '0';
+		else if (std::strncmp(a, "nav=", 4) == 0)
+			o.cfg.nav_status = a[4] != '0';
 		else if (std::strncmp(a, "frame_kb=", 9) == 0 && std::atoi(a + 9) >= 32 && std::atoi(a + 9) <= 512)
 			o.video.frame_kb = (u32)std::atoi(a + 9);
 		else
@@ -816,7 +824,8 @@ int main(int argc, char *argv[])
 
 	if (argc < 2 || !parse_args(argc, argv, opt)) {
 		std::fprintf(stderr, "usage: %s <sd_path> [audio=0|1|all] [video=800|off] [rect=full|inset|auto|whole] "
-		             "[sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night]\n", argv[0]);
+		             "[sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night] [nav=0|1]\n",
+		             argv[0]);
 		return 2;
 	}
 	const char *sd_path = argv[1];
@@ -827,13 +836,14 @@ int main(int argc, char *argv[])
 		std::fprintf(stderr, "android_auto: cannot open %s, logging to stdout only\n", path);
 	log_set_tap(tail_tap);
 	log_msg("android_auto start, pid=%d, protocol %u.%u, audio %s, video acks %s%u%s, location %s, "
-	        "night %s",
+	        "night %s, turn-by-turn %s",
 	        getpid(), opt.cfg.version_major, opt.cfg.version_minor,
 	        !opt.cfg.audio ? "off" : opt.cfg.audio_media ? "all (media and guidance dropped)"
 	                                                     : "system sounds only (the phone plays the rest)",
 	        opt.cfg.video_fps ? "paced to " : "at once", opt.cfg.video_fps,
 	        opt.cfg.video_fps ? " fps" : "", opt.cfg.location ? "the car's GPS" : "none",
-	        opt.night == Night::Auto ? "from the GPS time" : opt.night == Night::Day ? "day" : "night");
+	        opt.night == Night::Auto ? "from the GPS time" : opt.night == Night::Day ? "day" : "night",
+	        opt.cfg.nav_status ? "logged" : "off");
 	quit::Config qc;
 	qc.sd_path = sd_path;                     // no watchdog: runs until SD pull / signal
 	qc.cleanup = teardown;

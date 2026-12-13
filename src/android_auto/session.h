@@ -22,6 +22,9 @@
 //      every change; with Config::location, each set_location() once the
 //      phone has asked for it
 //   6. touch input from the app (touch()), in video pixels
+//   7. with Config::nav_status, the phone's turn-by-turn data for a cluster
+//      (navstatus.h), logged: each message type's first one with its bytes,
+//      then each change (the position at most every kNavPositionLogMs)
 //
 // Pure C++ over tls.h: no USB, no threads. The app feeds it the bytes from
 // bulk IN (rx), calls tick() regularly and gets back what to write to bulk
@@ -51,6 +54,7 @@ constexpr u8 kChMediaAudio = 4;
 constexpr u8 kChGuidanceAudio = 5;
 constexpr u8 kChSystemAudio = 6;
 constexpr u8 kChMic = 7;           // advertised always: the phone ends the session without one
+constexpr u8 kChNavStatus = 8;     // turn-by-turn data for a cluster (navstatus.h)
 
 enum class Phase {
 	Idle,        // not started
@@ -101,6 +105,10 @@ struct Config {
 	// Offer a location sensor (SENSOR_LOCATION): the app feeds positions
 	// with Session::set_location().
 	bool        location = false;
+	// Offer NavigationStatusService (type ENUM: maneuvers, roads, lanes,
+	// distances as data) and log what the phone sends on it.
+	bool        nav_status = true;
+	unsigned    nav_interval_ms = 1000;  // its minimum_interval_ms
 };
 
 // One position for Android Auto (LocationData.proto's units). kNone: the
@@ -152,6 +160,8 @@ struct Stats {
 	unsigned    unknown = 0;         // messages we had no handler for
 	unsigned    touches = 0;         // touch reports sent
 	u64    locations = 0;       // positions sent (set_location)
+	u64    nav_messages = 0;    // turn-by-turn messages from the phone (navstatus.h)
+	std::string nav_last;            // the newest one, as text
 };
 
 class Host {
@@ -224,6 +234,7 @@ private:
 	void on_media(u8 ch, u16 id, const u8 *p, usize n);
 	void on_sensor(u16 id, const u8 *p, usize n);
 	void on_input(u16 id, const u8 *p, usize n);
+	void on_nav(u16 id, const u8 *p, usize n);
 	void send_night();
 	void send_video_focus(u64 mode = 1, bool unsolicited = false);
 	void ack_media(u8 ch);
@@ -247,6 +258,11 @@ private:
 	bool           night_ = false;
 	bool           night_asked_ = false; // the phone's SENSOR_REQUEST for night mode came
 	bool           location_asked_ = false;
+	// turn-by-turn log (on_nav): the last text per message id 0x8001..0x8007,
+	// when the position was last logged
+	std::string    nav_seen_[7];
+	bool           nav_logged_[7] = {};
+	unsigned       nav_pos_ms_ = 0;
 	// ack pacing (times in us of now_ms())
 	unsigned       host_unacked_ = 0;   // video_ack_by_host: frames the app hasn't acked
 	unsigned       acks_due_ = 0;       // video frame acks held back

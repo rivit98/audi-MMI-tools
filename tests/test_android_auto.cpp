@@ -32,6 +32,7 @@
 
 #include "frame.h"
 #include "pb.h"
+#include "navstatus.h"
 #include "session.h"
 
 namespace {
@@ -229,6 +230,7 @@ public:
 	std::string pbdir;
 	FILE       *index = nullptr;
 	int         seq = 0;
+	int         hu_msgs = 0;   // messages from the head unit, all channels
 
 	// The phone's message `name`: from --pb DIR, else `own` (pb::Writer).
 	std::vector<u8> body(const char *name, const std::vector<u8> &own)
@@ -324,6 +326,7 @@ public:
 	{
 		u64 v = 0;
 		got[(u32)ch << 16 | id]++;
+		hu_msgs++;
 		dump(ch, flags, id, p, n);
 		if (ch == 0 && id == 1) {                        // VERSION_REQUEST
 			version_req = true;
@@ -440,7 +443,7 @@ void check_discovery(const std::vector<u8> &d)
 	pb::Reader r(d.data(), d.size());
 	pb::Field f;
 	int services = 0;
-	bool video = false;
+	bool video = false, nav = false;
 	while (r.next(f)) {
 		if (f.num != 1)
 			continue;
@@ -453,10 +456,17 @@ void check_discovery(const std::vector<u8> &d)
 		    pb::get_u(sink, sn, 1, codec) && pb::get_bytes(sink, sn, 4, conf, cn) &&
 		    pb::get_u(conf, cn, 1, res))
 			video = codec == 3 && res == 1;
+		u64 interval = 0, type = 0;
+		const u8 *ns;
+		usize nn;
+		if (id == aa::kChNavStatus && pb::get_bytes(f.p, f.n, 8, ns, nn) &&
+		    pb::get_u(ns, nn, 1, interval) && pb::get_u(ns, nn, 2, type))
+			nav = interval == 1000 && type == 2;   // ENUM: data, no pictures
 	}
 	CHECK(r.ok());
-	CHECK_EQ(services, 7);                 // video, 3 audio, mic, sensors, input
+	CHECK_EQ(services, 8);                 // video, 3 audio, mic, sensors, nav status, input
 	CHECK(video);
+	CHECK(nav);
 	CHECK(pb::get_str(d.data(), d.size(), 14) == "MMI 3G+");
 }
 
@@ -667,6 +677,65 @@ void test_session(const std::string &crt, const std::string &key, const std::str
 	CHECK_EQ(phone.sensor_batches, 6);
 	CHECK_EQ(hu.stats().unknown, 0);
 
+	// turn-by-turn (navstatus.h): the channel opens, every message is read,
+	// none is answered
+	phone.msg(aa::kChNavStatus, aap::kEncrypted | aap::kControl, 7, open_req);
+	phone.flush();
+	CHECK_EQ(phone.open_status[aa::kChNavStatus], 0);
+	int sent_before = phone.hu_msgs;
+	pb::Writer ns, st, st1, st1m, st1r, st1l1, st1l1a, st1l1b, st1l2, st1l2a, st1c, st2, st2m, sd;
+	pb::Writer pos, psd, psdd, pdd, pddd, prd, te, de;
+	ns.u(1, 1);
+	st1m.u(1, 8);
+	st1r.s(1, "D\xc5\x82uga");
+	st1l1a.u(1, 1);
+	st1l1b.u(1, 5).b(2, true);
+	st1l1.msg(1, st1l1a).msg(1, st1l1b);
+	st1l2a.u(1, 5).b(2, true);
+	st1l2.msg(1, st1l2a);
+	st1c.s(1, "Turn right").s(1, "Right");
+	st1.msg(1, st1m).msg(2, st1r).msg(3, st1l1).msg(3, st1l2).msg(4, st1c);
+	st2m.u(1, 32).i(2, 2).i(3, 90);
+	st2.msg(1, st2m);
+	sd.s(1, "Rynek 1, Krak\xc3\xb3w");
+	st.msg(1, st1).msg(1, st2).msg(2, sd);
+	psdd.i(1, 350).s(2, "350").u(3, 1);
+	psd.msg(1, psdd).i(2, 25);
+	pddd.i(1, 12300).s(2, "12.3").u(3, 3);
+	pdd.msg(1, pddd).s(2, "14:35").i(3, 840);
+	prd.s(1, "A4");
+	pos.msg(1, psd).msg(2, pdd).msg(3, prd);
+	const u8 png[16] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+	te.s(1, "Main St").u(2, 2).u(3, 4).bytes(4, png, sizeof png).i(6, 90);
+	de.i(1, 350).i(2, 25).i(3, 350000).u(4, 1);
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8001, {});   // START: no fields, 0 bytes
+	phone.flush();
+	CHECK(hu.stats().nav_last == "START");
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8003, phone.body("nav_status", ns.buf));
+	phone.flush();
+	CHECK(hu.stats().nav_last == "STATUS: ACTIVE");
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8006, phone.body("nav_state", st.buf));
+	phone.flush();
+	CHECK(hu.stats().nav_last ==
+	      "STATE: 2 steps: [1] TURN_NORMAL_RIGHT onto \"D\xc5\x82uga\", lanes straight+right*|right*, "
+	      "cue \"Turn right\" / \"Right\"; [2] ROUNDABOUT_ENTER_AND_EXIT_CW exit 2 angle 90; "
+	      "destination \"Rynek 1, Krak\xc3\xb3w\"");
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8007, phone.body("nav_position", pos.buf));
+	phone.flush();
+	CHECK(hu.stats().nav_last ==
+	      "CURRENT_POSITION: next step 350 m (shown 350 m) in 25 s, destination 12300 m (shown 12.3 "
+	      "km_p1), ETA \"14:35\" in 840 s, on \"A4\"");
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8004, phone.body("nav_turn", te.buf));
+	phone.flush();
+	CHECK(hu.stats().nav_last ==
+	      "TURN_EVENT: road \"Main St\", side right, TURN, image 16 bytes PNG, turn angle 90");
+	phone.msg(aa::kChNavStatus, aap::kEncrypted, 0x8005, phone.body("nav_distance", de.buf));
+	phone.flush();
+	CHECK(hu.stats().nav_last == "DISTANCE_EVENT: 350 m, in 25 s, shown 350.0 m");
+	CHECK_EQ(hu.stats().nav_messages, 6u);
+	CHECK_EQ(hu.stats().unknown, 0);
+	CHECK_EQ(phone.hu_msgs, sent_before);            // nothing answered
+
 	// touch: a second finger down, with both pointers; the timestamp in us
 	aa::Pointer two[2] = {{400, 240, 0}, {799, 479, 1}};
 	hu.touch(aa::Touch::PointerDown, 1, two, 2);
@@ -720,6 +789,19 @@ void test_system_audio_only()
 	pb::Field f;
 	std::vector<u64> ids;
 	while (r.next(f)) {
+		u64 id = 0;
+		if (f.num == 1 && pb::get_u(f.p, f.n, 1, id))
+			ids.push_back(id);
+	}
+	CHECK(ids == std::vector<u64>({aa::kChVideo, aa::kChSystemAudio, aa::kChMic, aa::kChSensor,
+	                               aa::kChNavStatus, aa::kChInput}));
+	// nav=0: no turn-by-turn service
+	cfg.nav_status = false;
+	aa::Session off(cfg, host);
+	d = off.discovery_response();
+	pb::Reader r2(d.data(), d.size());
+	ids.clear();
+	while (r2.next(f)) {
 		u64 id = 0;
 		if (f.num == 1 && pb::get_u(f.p, f.n, 1, id))
 			ids.push_back(id);
@@ -896,6 +978,22 @@ void test_host_acks(const std::string &crt, const std::string &key)
 	CHECK_EQ(phone.acks, 2);
 }
 
+// navstatus.h on what a phone could get wrong: broken protobuf, unknown
+// fields and ids, enum values past the tables
+void test_navstatus()
+{
+	const u8 cut[] = {0x0a, 0x05, 0x0a};            // a step 5 bytes long, 1 there
+	CHECK(aa::nav::describe(aa::nav::kState, cut, sizeof cut) == "STATE: 0 steps (malformed)");
+	const u8 extra[] = {0x08, 0x03, 0x10, 0x01};    // REROUTING + an unknown field 2
+	CHECK(aa::nav::describe(aa::nav::kStatus, extra, sizeof extra) == "STATUS: REROUTING ?f2");
+	const u8 big[] = {0x08, 0x63};                  // status 99
+	CHECK(aa::nav::describe(aa::nav::kStatus, big, sizeof big) == "STATUS: #99");
+	CHECK(aa::nav::describe(0x8009, big, sizeof big) == "0x8009: 2 bytes");
+	CHECK(aa::nav::describe(aa::nav::kStop, nullptr, 0) == "STOP");
+	CHECK(aa::nav::hex(big, sizeof big, 1) == "08 ...");
+	CHECK(aa::nav::hex(big, sizeof big, 8) == "08 63");
+}
+
 void test_bad_cert()
 {
 	struct Null : aa::Host {
@@ -933,6 +1031,7 @@ int main(int argc, char **argv)
 	test_ui_config();
 	test_video_size();
 	test_host_acks(c, k);
+	test_navstatus();
 	test_bad_cert();
 	CHECK_DONE();
 }
