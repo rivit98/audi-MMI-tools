@@ -45,7 +45,12 @@ constexpr unsigned kFps = 30;
 constexpr bool kNtsc = true;
 constexpr unsigned kSwitchMs = 4000;         // the 25 fps video, after the picture is on
 constexpr unsigned kStartMs = 1000;          // play -> picture on
-constexpr unsigned kAheadMs = 100;           // acks held while the stream is further ahead of its clock
+// Acks are held while the stream is further ahead of its clock than one
+// frame. The phone sends 30.003 fps against the DSP's 29.97, ~1.1 ms a
+// second; the DSP's queue takes ~3 frames of that (the first catch-up ~80 s
+// into a stream), so 100 ms only held acks once it was already full, and
+// each catch-up moves the clock back to the present.
+constexpr unsigned kAheadMs = 33;
 constexpr unsigned kIdrEveryMs = 3000;       // IDR requests at most this often
 constexpr unsigned kResyncMs = 2500;         // still no IDR this long after refusing for one: ask again
 constexpr unsigned kSizeInAfterMs = 2000;    // SIZE_IN this long after the graph plays
