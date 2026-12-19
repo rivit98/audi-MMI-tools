@@ -1,10 +1,10 @@
 # Wi-Fi station from the SD card: shell and file transfer over a phone hotspot
 
 Can the head unit (P1001, board rev 51) join a phone hotspot and give the
-laptop a shell and a way to upload binaries, with everything run from the
-SD card and nothing installed on the unit? This covers what the toolkit's
-`wifi-sta` module already provides, what P1001 has for remote access, and
-a card-only design built from both.
+laptop a shell and a way to upload binaries, started on demand from the
+runner and with nothing installed on the unit? This covers what the
+toolkit's `wifi-sta` module provides, what P1001 has for remote access, and
+a runner design built from both.
 
 Every claim is labelled:
 
@@ -26,24 +26,28 @@ the module is `../../modules/wifi-sta/` (repo root `modules/wifi-sta/`).
 ## 1. Summary
 
 ```
- phone hotspot (2.4 GHz, WPA2-PSK)
-      ▲  en6, DHCP lease
-      │
+ phone hotspot (2.4 GHz, WPA2-PSK)        laptop on the same hotspot
+      ▲  en6, DHCP lease                        │
+      │                                         │ nc / telnet
  88W8688 in station mode: devn-mv8688sta.so + sd8688.bin + wpa_supplicant
-      │  all copied from the card to /fs/tmpfs, started by copie_scr.sh
+      │  copied from the card to /fs/tmpfs, started by a runner app
       ▼
- inetd (factory) ── 2323: root ksh, no password
-                 ── 2324: upload   (cat > file)
-                 ── 2325: download (cat file)
+ pf on en6: DHCP replies + the inbound list only
+      ▼
+ inetd (own config) ── 2323: root ksh, no password
+                    ── 2324: upload   (cat > file)
+                    ── 2325: download (cat file)
 ```
 
-- The station switch in `wifi-sta` is already RAM-only; only the module's
-  installer writes to the unit. Calling `sta-mode.sh` straight from the
-  card gives a station with no installation.
+- `sta-mode.sh` (the module's station switch) is RAM-only and runs from
+  any directory. Only the module's installer writes to the unit.
 - SSH is not needed: P1001 has `inetd`, `telnetd` and `login`, and
   `inetd` serves any command on any port.
-- The one file the module needs on the unit is the LAN-mode flag; it can
-  be dropped if only the shell is wanted (§6).
+- The station blocks everything inbound on `en6` except DHCP replies and
+  an allow-list (§4). The shell ports must be on that list.
+- Without the LAN-mode flag the station has its lease and subnet but no
+  default route and no DNS (§6.3). That is enough for a shell from the
+  hotspot.
 
 ---
 
@@ -56,24 +60,46 @@ new station driver, `wpa_supplicant` 2.11, Marvell's station firmware and
 random bytes from `jitter-egd` on `127.0.0.1:708`). See
 `research/WIFI_STATION_MODE.md`.
 
-**[confirmed]** `payload/sta-mode.sh start [-r dir] [-c config]` keeps all
-its state in `/fs/tmpfs/mmi-sta`, takes the station files from `dir` and
-the hotspot from `config`, and starts nothing at boot. A restart brings
-back the factory access point. Station and access point cannot run
+**[confirmed]** `payload/sta-mode.sh` has three commands:
+
+- `start [-n] [-r dir] [-c config]`: checks, detaches `uap0`, mounts the
+  station driver as `en6`, starts `wpa_supplicant` and `dhcp.client`,
+  then waits up to 300 s for a verdict. `-n` only checks. Exit 0 OK,
+  2 refused or FAIL, 3 PARTIAL. A second `start` only prints the status.
+- `status`: what is up, and OK / PARTIAL / FAIL.
+- `stop`: takes the station down and re-mounts the factory driver. The
+  access point then has no SSID; a restart brings it back.
+
+All state is in `/fs/tmpfs/mmi-sta`. After the start a keeper loop runs
+until the restart or a `stop`; every 10 s it restarts `wpa_supplicant` or
+`dhcp.client` if one has exited. Station and access point cannot run
 together: the chip holds one firmware at a time.
 
-**[confirmed]** The installer (`scripts/wifi_sta_run.sh`) and
-`sta-mode.sh` refuse unless three factory files match the unit the module
-was validated on (9411, K0942, MU 1038). P1001 rev 51 matches all three:
+**[confirmed]** `start` refuses unless:
 
-| File | Expected `cksum` | P1001 rev 51 |
-|---|---|---|
-| `/lib/dll/devnp-mv8688uap.so` | `1022510863 93538` | same (IFS) |
-| `/usr/sbin/dhcp.client` | `263280565 57048` | same (IFS) |
-| `/etc/dhcp/dhcp-up` | `3046797907 6292` | same (efs-system `pss/nws/usr/bin/dhcp-up`) |
+- three factory files match the unit the module was validated on (9411,
+  K0942, MU 1038). P1001 rev 51 matches all three:
 
-**[confirmed]** `sta-mode.sh` also refuses when `/mnt/efs-system/RSE`
-exists; the stock P1001 efs-system has no such file.
+  | File | Expected `cksum` | P1001 rev 51 |
+  |---|---|---|
+  | `/lib/dll/devnp-mv8688uap.so` | `1022510863 93538` | same (IFS) |
+  | `/usr/sbin/dhcp.client` | `263280565 57048` | same (IFS) |
+  | `/etc/dhcp/dhcp-up` | `3046797907 6292` | same (efs-system `pss/nws/usr/bin/dhcp-up`) |
+
+- `/mnt/efs-system/RSE` is absent (the stock P1001 efs-system has none);
+- `uap0` is up with its factory MAC. The station takes that MAC. On cars
+  without Audi connect, `uap0` may be off in the WLAN dataset (GEM
+  diagnose > settings > wlan_settings > WLAN activation, per 3
+  `0x00140032`);
+- no default route exists, so no USB Ethernet adapter (`en5`) may hold
+  one;
+- the empty file `/HBpersistence/DLinkReplacesPPP` exists (§6.3).
+
+**[confirmed]** The driver moves frames through the FPGA packet engine
+by default and falls back to word-by-word reads if the engine does not
+start. The module's README gives ~12 Mbit/s at ~28 % `io-pkt` CPU with the
+engine, ~7 Mbit/s at ~50 % without it, and ~1.6 Mbit/s through an iPhone
+hotspot.
 
 **[confirmed]** What the installer adds and a card-only run does not need:
 the HDD copy (`/mnt/persistence/wifi-sta`), the start-up block in
@@ -83,10 +109,11 @@ the HDD copy (`/mnt/persistence/wifi-sta`), the start-up block in
 
 ## 3. Choosing the hotspot
 
-**[confirmed]** The unit does not scan or offer a choice: it joins the one
-network in a `wpa_supplicant` configuration file. `sta-mode.sh` requires
-exactly one network with `ssid=` and `key_mgmt=WPA-PSK`, owned by root,
-mode 600.
+**[confirmed]** The unit does not scan or offer a choice: it joins a
+network listed in a `wpa_supplicant` configuration file. `sta-mode.sh`
+accepts 1 to 4 `network={...}` blocks, each with one `ssid=` and
+`key_mgmt=WPA-PSK`, owned by root, mode 600. `wpa_supplicant` joins
+whichever it finds (`priority=` prefers one).
 
 ```
 network={
@@ -96,9 +123,9 @@ network={
 }
 ```
 
-Using the hex `psk` keeps the passphrase off the card. The card script
-copies the file to `/fs/tmpfs` and sets mode 600 there (FAT has no
-modes).
+Using the hex `psk` keeps the passphrase off the card. The card copy goes
+to `/fs/tmpfs` and gets mode 600 there (FAT has no modes). The module's
+`tools/hotspot-conf.html` makes the file offline in a browser.
 
 **[confirmed]** The 88W8688 is 2.4 GHz only and the supplicant runs
 WPA2-PSK/CCMP: the hotspot must offer 2.4 GHz and WPA2 (iPhone: Maximise
@@ -119,12 +146,21 @@ unit's `lsd.sh` (`2252741285 11676`; stock P1001: `3702683410 3682`).
 toolkit's `usb-net` module already starts them
 (`modules/usb-net/scripts/usb_net_run.sh`).
 
-**[confirmed]** The stock `scripts/Connectivity/pf.conf` blocks inbound
-only on `uap0`; `en6` is not named and the default is pass.
-**[inferred]** Telnet on the station address is reachable without a pf
-rule.
+**[confirmed]** `sta-mode.sh` loads its own pf rules on `en6` before the
+interface exists: DHCP replies in, everything else dropped. It admits
+more only from an allow-list file, one entry per line (`icmp`,
+`tcp <port>`, `udp <port>`, at most 16). Each entry is admitted from the
+lease's own subnet to the lease's address, and follows a new lease. The
+file's path is fixed in the script: `inbound_file=` →
+`/mnt/efs-persist/wifi-sta/gem/inbound` (flash).
 
-- Port 23: `login`, needs the unit's root password.
+**[inferred]** The shell ports of §5.1 need `tcp 2323`, `tcp 2324` and
+`tcp 2325` on that list. A card copy of `sta-mode.sh` with `inbound_file`
+pointed into `/fs/tmpfs` keeps the list off flash.
+
+- Port 23: `login`. **[confirmed]** P1001's efs-system `etc/shadow` has a
+  password hash for root, so it needs the unit's root password. (The
+  module's README says "no password" for its test unit.)
 - Port 2323: `ksh -i` as root, no password.
 
 No authentication or encryption: anyone on the hotspot gets root. On a
@@ -176,7 +212,17 @@ cksum /fs/tmpfs/up/mybin
 One file per upload under a fixed name; `cksum` checks every transfer.
 `/fs/tmpfs` is RAM and is cleared by a restart.
 
-### 5.2 Mounting a laptop directory [unverified]
+### 5.2 HTTP pull with the module's `fetch` [unverified]
+
+`payload/fetch <url> [file]` is an HTTP GET (no HTTPS) built for SH4/QNX
+in PCM-Forge. With a laptop running `python3 -m http.server`, the unit
+pulls a file over the 2323 shell. No inbound port is needed for it. The
+module's README says it was tested on a PCM 3.1, not yet on an MMI.
+`payload/nettest <host> [port]` is the matching name lookup + TCP connect
+check. Both need DNS or an IP on the lease's subnet; without the LAN-mode
+flag only the second works (§6.3).
+
+### 5.3 Mounting a laptop directory [unverified]
 
 ```sh
 fs-nfs3 <laptop-ip>:/srv/mmi /mnt/lap
@@ -186,47 +232,87 @@ fs-cifs //<laptop>:<laptop-ip>:/share /mnt/lap <user> <pass>
 Binaries then run straight from the laptop's build directory. Neither has
 been tried on the unit. The QNX 6.3 NFS client may want UDP, which recent
 Linux NFS servers disable by default; `fs-cifs` likely needs SMB1 on the
-server (`server min protocol = NT1`).
+server (`server min protocol = NT1`). Both also need their reply ports
+on the inbound list, or stateful rules for outbound connections.
 
-### 5.3 The card
+### 5.4 The card
 
-Binaries can still ride on the card next to `copie_scr.sh`, as the apps
-in this tree do.
+Binaries can still ride on the card in `apps/`, as the apps in this tree
+do.
 
 ---
 
-## 6. Card-only design
+## 6. Runner design
 
-On card insert, `copie_scr.sh`:
+### 6.1 Apps
 
-1. copies the `wifi-sta` payload (driver, firmware, `wpa_supplicant`,
-   `jitter-egd`, `sta-mode.sh`) and `hotspot.conf` to
-   `/fs/tmpfs/wifi-sta`, sets the configuration to mode 600;
-2. runs `sta-mode.sh start -r /fs/tmpfs/wifi-sta -c /fs/tmpfs/wifi-sta/hotspot.conf`;
-3. starts `inetd` with the §5.1 configuration;
-4. writes the lease address and `sta-mode.sh status` to a log on the
-   card.
+The runner lists only ELF files in `apps/`, and `apps.conf` holds one line
+per file name. So the station is two small C++ apps that spawn `ksh`:
 
-Running from RAM lets the card come out afterwards. A restart returns the
-stock unit with its access point.
+- **`wifi`**: copies the payload and `hotspot.conf` to
+  `/fs/tmpfs/wifi-sta`, sets the configuration to mode 600, writes the
+  inbound list (`tcp 2323`..`2325`, `icmp`) into `/fs/tmpfs`, runs
+  `sta-mode.sh start -r /fs/tmpfs/wifi-sta -c /fs/tmpfs/wifi-sta/hotspot.conf`,
+  starts `inetd` with the §5.1 configuration, and logs the lease address
+  and `sta-mode.sh status` to `var/`. Run again while the station is up,
+  `start` only prints the status, so the same app is the status check.
+- **`wifi_stop`**: `sta-mode.sh stop` and `slay inetd` for our own `inetd`.
+  The access point stays without an SSID until a restart.
 
-**The LAN-mode flag.** `sta-mode.sh` refuses without
+Everything runs from RAM, so the card can come out afterwards. A restart
+returns the stock unit with its access point.
+
+### 6.2 Process group
+
+**[confirmed]** `start` puts its worker in the background with
+`( trap '' 1; exec ksh sta-mode.sh __start ) &`: it ignores HUP but stays
+in the caller's process group. `jitter-egd` starts the same way.
+
+**[confirmed]** The runner spawns each app in a new process group and
+KILLs that whole group at the `apps.conf` timeout (`src/runner/README.md`).
+
+**[inferred]** If `start` outlives the app's timeout, the KILL also takes
+the keeper, `wpa_supplicant`, `dhcp.client` and `jitter-egd`. The `wifi`
+app must spawn `sta-mode.sh` in a process group of its own
+(`SPAWN_SETGROUP`), and its timeout should exceed `start`'s 300 s wait.
+
+### 6.3 The LAN-mode flag
+
+**[confirmed]** `sta-mode.sh start` refuses without
 `/HBpersistence/DLinkReplacesPPP` (an empty file; takes effect after a
-restart). It is what makes the factory `dhcp-up` give the HMI the lease's
-default route and DNS, i.e. the MMI's online services over the hotspot.
-For a shell alone it is not needed; removing that check from the card's
-copy of `sta-mode.sh` leaves the unit with no writes at all.
-**[inferred]** Without the flag the station still gets its lease and
-address; the HMI just does not route through it.
+restart). Its reason: only the flag's branch of the factory `dhcp-up`
+gives the HMI the lease's default route and DNS, i.e. the MMI's online
+services over the hotspot.
 
-**Open points [unverified]:**
+**[confirmed]** The factory `dhcp-up` (efs-system
+`pss/nws/usr/bin/dhcp-up`), on every lease:
 
-- whether `proc_scriptlauncher` runs `copie_scr.sh` for a card already in
-  the slot at boot, or only on insert;
-- that `jitter-egd` alone (no OpenSSH installation) works on the unit:
-  the module ships it, but it has never run without OpenSSH;
-- a way to stop the station without a restart (a second card or a flag
-  file running `sta-mode.sh stop`).
+- without the flag: `route delete default` (the route `dhcp.client` set)
+  and an empty `/etc/resolv.conf`;
+- with the flag: keeps the default route, writes the lease's name servers
+  (fallback `134.60.1.111`) to `/etc/resolv.conf`, clears `_CS_RESOLVE`.
+
+**[inferred]** Without the flag the station still has its address and the
+lease's subnet as a direct route, so the shell from a laptop on the same
+hotspot works; the unit has no internet. `start`'s final checks want a
+lease-only default route and name servers, so the verdict is PARTIAL
+(exit 3), the expected result here. The `wifi` app's card copy of
+`sta-mode.sh` drops the flag check; nothing is written to
+`/HBpersistence`.
+
+**[unverified]** Where `/etc/resolv.conf` lives on P1001. `dhcp-up`
+deletes and recreates it on every lease, flag or not; `sta-mode.sh`
+keeps a copy and `stop` puts it back. The module's comments say it is on
+the system flash. If so, a lease is a flash write.
+
+### 6.4 Open points [unverified]
+
+- `jitter-egd` without the OpenSSH installation on P1001. The module's
+  README reports it working on another K0942 unit.
+- Telnet and `nc` from a laptop on the same phone hotspot: some phones
+  isolate hotspot clients from each other. If so, the fallback is a
+  connect-back shell (the unit connects out to the laptop), which needs
+  no inbound rule.
 
 ---
 
