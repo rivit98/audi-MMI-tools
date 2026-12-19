@@ -76,7 +76,7 @@ aasdk's source (opencardev/aasdk) where android_auto relies on them.
 | Protobuf messages | **Built** | Written and read by hand (`src/common/pb.h`), about 30 messages; no generator. |
 | Input | Partly | The MMI has no touchscreen. Advertise rotary + D-pad. Knob detents and presses are decoded from `/dev/ipc/ch8` [repo]; every button is named (src/common/buttons/README.md); the knob has no push directions on ch8. Declaring no touch screen gives the non-touch layout (focus ring; Maps swaps zoom / recenter for knob ± zoom and pan buttons, none go away), seen on the desk; the app declares a touch screen. |
 | Sensors | **Built** | Driving status fixed at unrestricted (parked). Night mode from `Session::set_night()`, sent again on every change. The phone app's relay mode sets it from the phone's clock: night from sunset + 15 min to sunrise − 15 min for central Poland, or fixed Day / Night (`NightMode.kt`, its "Night mode" setting). The car app uses the same rule with the car's GPS time and position (`common/cargps/sun.h`; the time is taken only with a fix, then carried on by the monotonic clock; day until the first fix; `night=day|night` fixes it). Works on the car, both apps: Android Auto switches to its dark theme. Location (`SENSOR_LOCATION`): the car app sends the car's GPS fix (ndr's `AllGps`, `common/cargps`, docs/vehicle-data.md §4.1) once a second while it is valid (status 0, 2D or 3D fix), never the phone's; with no fix it sends nothing. The phone app's relay mode gets the car's fix from the receiver (appended to `VIDEO_ACKS`, `proto.h`) and sends it while valid and at most 3 s old, else the phone's own GPS (at most 5 s old, `LocationChooser.kt`). Accuracy = HDOP × 5 m, at least 5 m [estimate]; bearing only above 1 km/h (ndr's heading is 0 parked); no timestamp (the MMI has no wall clock). On the car Android Auto asks for it and gets one a second [repo]. The head unit's positions do not stand in for the phone's location services: with the phone's location setting off, Android Auto reports no location and stops working on the MMI, car app running [repo]. With it on, Maps shows the car at the right place [repo]. With the phone's location on and its own GPS working, Android Auto uses the head unit's positions in place of the phone's: on the desk (`aa_host --location`, a fixed point far from the phone) Maps put the dot exactly on that point and stayed there [repo]. When they stop (`--location-for 60`, as in a tunnel) it does not fall back to the phone's GPS: Maps shows "Searching for GPS" [repo]. |
-| Turn-by-turn data | **Built**, not yet seen from a phone | NavigationStatusService (aasdk's `aap_protobuf/service/navigationstatus`) offered with type ENUM: the phone sends the route as data, for a cluster: status, the steps (maneuver of 42 kinds with roundabout exit number and angle, road, lanes with the ones to take, spoken cue), the destinations, distance and time to the next step and to each destination (ETA, ready display strings and units), the current road; older phones send a turn event (with an optional picture) and a distance event instead. Type IMAGE asks for the turn arrow as a picture of a given size instead. The car app logs every message (`src/android_auto/navstatus.h`) [repo]. Whether Maps sends it without a guidance sound sink is not known yet. The way to the cluster: docs/map-and-cluster.md §4–5. |
+| Turn-by-turn data | **Works** (old messages) | NavigationStatusService (aasdk's `aap_protobuf/service/navigationstatus`) offered with type ENUM: the phone sends the route as data, for a cluster: status, the steps (maneuver of 42 kinds with roundabout exit number and angle, road, lanes with the ones to take, spoken cue), the destinations, distance and time to the next step and to each destination (ETA, ready display strings and units), the current road; older phones send a turn event (with an optional picture) and a distance event instead. Type IMAGE asks for the turn arrow as a picture of a given size instead. The car app logs every message (`src/android_auto/navstatus.h`) [repo]. Google Maps on the Redmi Note 8 Pro sends it with only the system sound sink offered, as the older messages: one STATUS ACTIVE, a TURN_EVENT per maneuver (road or instruction text, side, maneuver kind, roundabout exit number and angle) and a DISTANCE_EVENT about once a second (metres, seconds, the rounded distance Maps shows) [repo: a 27 min drive, 30 turn and 887 distance events]. The way to the cluster: docs/map-and-cluster.md §4–5. |
 | Video | **800 native works** on the car; picture width and rear camera fixes built | Stock, 800 wide is blocked: an SPS crop to 720 stays black (section 4.1). The car app plays Android Auto's 800x480 as it comes, at ~30 fps, with the unit's video path set for 800 in RAM (section 4.1, "Native 800"). The phone app's Android Auto mode re-encodes on the phone instead (section 4.3). |
 | Audio | **Unproven** | Section 4.2. Both apps offer only the system sound sink by default, so Android Auto plays music and navigation on the phone (its speaker, or Bluetooth to the car); offered media and guidance sinks take that sound, and the car app can only drop it (navigation prompts arrived on the guidance channel and went silent) [repo]. With android_auto's default (system sounds only), Maps' spoken directions came from the phone on the car [repo]. |
 
@@ -167,7 +167,7 @@ Android Auto's stream needs on top of the phone app's:
   runs before any phone comes, the frames that arrive while the stream is
   being made are kept and go in first, and nothing is dropped for pacing.
 - **Flow control by acks.** A frame is acked only when the stream is no
-  more than 100 ms ahead of its 30 fps clock (`Config::video_ack_by_host`);
+  more than one frame (33 ms) ahead of its 29.97 fps clock (`Config::video_ack_by_host`);
   the phone sends the next one only after the ack (`max_unacked` 1).
 - **Asking for an IDR**, when a frame had to be dropped (too big, io-media
   fell behind, a new stream): video focus native, then projected again,
@@ -218,9 +218,17 @@ Android Auto's stream needs on top of the phone app's:
     output against the 30.000 fps stream: one frame of surplus every
     33.4 s, the DSP's late-frame window (±83 ms) used up after ~167 s
     (phone-mirroring.md §7.16) [source: RE; the link from there to
-    io-media's stall is not traced]. The stream is therefore timed at
-    29.97 fps (30000/1001), and the acks pace the phone to that clock
-    [repo: built, not yet on the car].
+    io-media's stall is not traced]. Timing the stream at 29.97 fps (30000/1001)
+    does not remove them [repo: 41 catch-ups in 27 min, the first ~80 s
+    into each stream, then every 31–46 s; each one a blink on film]. What
+    fills the DSP is how fast frames come, not their time stamps: the
+    phone sends 30.003 fps [repo: 10,843 frames in 361.4 s of full-rate
+    windows, MMI clock], ~1.1 ms a second more than the DSP shows. The
+    acks held only beyond 100 ms ahead of the stream's clock, which is
+    past the DSP's slack, and each catch-up moves that clock to the
+    present [repo: acks held in 4 of ~160 windows; the first hold, 79 s
+    into a stream, in the same window as its first catch-up]. They now
+    hold at one frame (33 ms) ahead [repo: built, not yet on the car].
   - The stream starts again every ~7 min: 160 KB frames fill io-media's
     2 GiB in 13107 frames, and io-media's clock reaches that length first.
     The new stream's start costs a catch-up. A request too soon after the

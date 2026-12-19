@@ -1337,7 +1337,14 @@ over 200 ms is not traced. audi_stream_receiver's 25 fps streams don't fit
 this: PAL at 27 MHz is exactly 25 Hz, and the receiver's reads fall behind
 steadily (~24.7 frames a second), not in single stalls.
 
-A stream timed at 29.97 (timescale 30000, sample duration 1001) gets the
-same NTSC output with no drift. `live::Config::ntsc` (common/video/
-live_stream.h) times the header, the frame clock and the gap fill that
-way; android_auto uses it [unverified on the car].
+Timing the stream at 29.97 (timescale 30000, sample duration 1001,
+`live::Config::ntsc` in common/video/live_stream.h) does not stop the
+catch-ups [confirmed: android_auto, 27 min, the first catch-up ~80 s into
+each stream, then every 31–46 s]. The surplus is in how fast frames come,
+not in their time stamps: Android Auto's phone sends 30.003 frames a
+second against the DSP's 29.97, ~1.1 ms a second (one frame per ~30 s)
+[confirmed: 10,843 frames in 361.4 s of full-rate windows, MMI clock].
+At 29.97 the first catch-up comes after ~80 s, about three frames of
+surplus, earlier than at 30.000 [inferred: frames on time no longer get
+dropped late, they wait in the queue]. Only fewer frames help: holding
+the phone's acks at the stream's 29.97 clock (android-auto.md §4.1).

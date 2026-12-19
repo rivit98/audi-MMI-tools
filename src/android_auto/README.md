@@ -72,7 +72,7 @@ Before the video, and after it, the MMI shows a status page.
   at auto for the camera; 1 s after it the picture is taken back
   (`camera::Takeover`), then 800 and the rectangle again. The switch
   videos wait for the camera to go. A frame is acked only when the
-  stream is at most 100 ms ahead of its clock. When a frame had to be
+  stream is at most one frame (33 ms) ahead of its clock. When a frame had to be
   dropped, the phone is asked for an IDR (video focus native, then
   projected).
 - **Location:** the car's GPS fix (ndr's `AllGps` through
@@ -114,6 +114,9 @@ Before the video, and after it, the MMI shows a status page.
 - The rear camera while the video runs: `SIZE_IN` 720 and auto fit for the
   camera, the picture taken back ~1 s after it; the camera looks normal.
 - Night mode from the car's GPS time: Android Auto turns dark.
+- Turn-by-turn (`nav=1`): Google Maps sends the older `TURN_EVENT` /
+  `DISTANCE_EVENT` messages (about one a second) with only the system sound
+  sink offered; logged as `aa: nav ...`.
 - Sound (default `audio=1`): Maps' spoken directions come from the phone;
   nothing reaches the app (`stats: ... audio 0/0/0 KB`).
 - The car's GPS as Android Auto's location: asked for, one a second
@@ -121,21 +124,18 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
-- Turn-by-turn logging (`nav=1`, default): does Maps send its maneuvers
-  with only the system sound sink offered, and which messages (the current
-  `STATE` / `CURRENT_POSITION` or the older `TURN_EVENT` /
-  `DISTANCE_EVENT`)? Desk first: `make aa-host AA_HOST_ARGS="--play
-  --system-audio"`.
-- The stream timed at 29.97 fps (30000/1001) instead of 30.000, the rate the
-  DSP shows it at (docs/phone-mirroring.md §7.16): no catch-ups (and no
-  blinks) after the first ~160 s expected.
+- Acks held at one frame (33 ms) ahead of the 29.97 fps clock instead of
+  100 ms: the phone paced to the DSP's 29.97, so no catch-ups (no blinks)
+  after a stream's start. The 29.97 fps timing alone left them
+  (docs/android-auto.md §4.1).
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
   car yet; the card pull ends the log.
 
 **Doesn't work / open**
-- From ~160 s into each stream, a catch-up every ~30–40 s, each a ~0.5 s
-  black blink: the IDR request (video focus native, then projected) makes
+- From ~80 s into each stream (~160 s when timed at 30.000), a catch-up
+  every ~30–45 s, each a ~0.5 s black blink. The phone sends 30.003 fps,
+  the DSP shows 29.97. Each blink: the IDR request (video focus native, then projected) makes
   the phone restart its video, and its first IDR is a blank frame.
 - Started right after audi_stream_receiver in the same power cycle (card
   pulled to end it), the app hung at its first io-media call: no picture.
