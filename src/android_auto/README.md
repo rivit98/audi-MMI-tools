@@ -141,8 +141,6 @@ Before the video, and after it, the MMI shows a status page.
   pulled to end it), the app hung at its first io-media call: no picture.
 - Stock, without the 800 setup, the DM642 shows nothing from an 800-wide coded picture.
 - Ack pacing at a fixed 25 fps makes the phone queue frames (4–7 fps, growing lag).
-- Once, the rear camera stopped working at the end of a run
-  (docs/rear-camera.md §9); why is open.
 - The first ~20 s are slow (phone side).
 - Touch / knob input and sound output not done (the phone plays music and
   navigation itself).

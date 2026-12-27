@@ -477,12 +477,12 @@ hello9, live streaming) uses input 1. These HMI facts matter
   `SIZE_IN` 800. When the HMI takes VCAP 0 for the camera, they are back at
   720 within ~0.7 s [confirmed: two camera sessions under android_auto].
   An app that writes 800 back while the camera is up feeds the camera's
-  720-sample line through the 800 setting: the camera showed a garbage band
+  720-sample line through the 800 setting: the camera shows a garbage band
   on the right [confirmed: seen; the cause inferred from the log, which has
-  the app writing 800 back ~0.7 s after the HMI took VCAP 0]. A later camera
-  session showed nothing at all; that log ends ~1 s after the camera's BAP
-  session started, with no exit line, so whether the app had ended there
-  is not known [unverified].
+  the app writing 800 back ~0.7 s after the HMI took VCAP 0]. android_auto
+  therefore leaves `SIZE_IN` at 720 and io-media's fit at auto while the
+  camera is up: the camera looks normal, and the picture comes back ~1 s
+  after it [confirmed].
 - **Rules for apps.**
   - Don't touch `/dev/videoctrl` VP0 at all: it is camera-only in
     practice.
@@ -603,9 +603,6 @@ scopes (`project_presctrl_onoff_COnOffPresCtrl_*`).
 - Display power state 6 = `POWERSTATE_ON_REARVIEW`? Popup values 6, 8, 9
   and 10.
 - Whether the camera B input (ADV7180 AIN3) is wired on this car.
-- Why the camera showed nothing after the garbage band (§9): android_auto's
-  `SIZE_IN` writes, its end-of-run revert during a camera session, or the
-  unit.
 
 ---
 
