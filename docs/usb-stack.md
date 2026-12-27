@@ -115,7 +115,20 @@ mode:
    Insertion` and starts the MTP driver.
 
 So for ~2 s after insertion the media launcher may be using EP0 on the same
-device, and a failed probe resets it. audi_stream_receiver waits **4 s**
+device, and a failed probe resets it. The probe ends with
+`usbd_select_config`: from then on the phone's `GET_CONFIGURATION` reads
+non-zero (0 until a client selects a configuration). io-usb doesn't tell
+other clients about it.
+
+**android_auto** (`src/common/aoa_host.cpp`) keeps a new device attached with
+EP0 open, polls `GET_CONFIGURATION` every 100 ms and starts the handshake
+200 ms after it reads non-zero, at most 4 s after the insertion
+(`aoa_plan.h`). It doesn't detach between polls: a detach aborts the media
+launcher's own transfers on the device too. The log has the time the
+configuration was seen (`usb:   configuration N selected … ms after
+insertion`). Built, not yet confirmed on the car.
+
+**audi_stream_receiver** has its own AOA code and waits a fixed **4 s**
 after insertion before its first AOA request (`HANDSHAKE_FIRST_MS`), logs
 the time since insertion on every handshake, and shows "USB device
 xxxx:xxxx found - handshake in 4 s" on the screen. A reset phone comes back

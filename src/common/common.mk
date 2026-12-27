@@ -40,7 +40,7 @@ build/sbc-host/libsbc.a: $(SBC)/.done
 	$(RUN) sh -c 'cd $(@D) && gcc -O1 -g -w -fsanitize=address,undefined -c /src/$(SBC)/sbc/sbc*.c && ar rcs $(@F) *.o && rm *.o'
 
 TESTS += test_cpustat test_text test_vfbcopy test_lmstate test_hbdsi test_quit test_buttons \
-         test_camera test_rate_limit test_sbc test_cargps
+         test_camera test_rate_limit test_sbc test_cargps test_aoa_plan
 build/test_cpustat:    tests/test_cpustat.c $(call common,cpustat)
 build/test_text:       tests/test_text.c $(call common,text)
 build/test_vfbcopy:    tests/test_vfbcopy.c $(call common,vfbcopy)
@@ -51,6 +51,7 @@ TESTLIBS_test_quit := -lpthread
 build/test_buttons:    tests/test_buttons.cpp $(BUTTONS) $(call common,log) $(call dir_src,common/ipc)
 build/test_camera:     tests/test_camera.cpp $(addprefix src/common/camera/,vcap.h bap.h state.h takeover.h ipc4.cpp ipc4.h)
 build/test_rate_limit: tests/test_rate_limit.cpp src/common/rate_limit.h
+build/test_aoa_plan:   tests/test_aoa_plan.cpp src/common/aoa_plan.h
 build/test_cargps:     tests/test_cargps.cpp src/common/cargps/fix.h src/common/cargps/sun.h
 build/test_sbc:        tests/test_sbc.cpp $(call commonxx,sbc) build/sbc-host/libsbc.a
 TESTFLAGS_test_sbc := -I$(SBC)

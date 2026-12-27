@@ -8,6 +8,7 @@
 // bulk transfers for data, a short transfer reported as
 // USBD_STATUS_CMP_ERR | USBD_STATUS_DATA_UNDERRUN counting as success.
 #include "aoa_host.h"
+#include "aoa_plan.h"
 #include "types.h"
 
 #include <cerrno>
@@ -53,8 +54,10 @@ constexpr unsigned kSwitchTimeoutMs = 10000;
 constexpr unsigned kTeardownWaitMs = 3000;
 constexpr unsigned kReopenDelayMs = 500;
 constexpr int      kReopenMax = 5;
-constexpr unsigned kHandshakeFirstMs = 4000;  // after insertion: media launcher done (below)
+constexpr unsigned kHandshakeFirstMs = aoa_plan::kHandshakeFirstMs;  // the cap (aoa_plan.h)
 constexpr unsigned kHandshakeDelayMs = 1000;  // retry n waits n times this
+constexpr unsigned kConfigTimeoutMs = 500;    // one GET_CONFIGURATION
+constexpr u8       kUsbGetConfiguration = 8;  // USB 2.0 9.4.2
 constexpr int      kHandshakeTries = 5;
 constexpr unsigned kInBufSize = 16384;        // Android accessory reads want >= 16 KB
 constexpr unsigned kOutBufSize = 16384;
@@ -78,6 +81,8 @@ MonoCond          qcond;
 std::deque<Event> queue;
 bool              stopping;      // stop() called
 bool              kick;          // manager has work besides events
+bool              reconnect_req; // reconnect() requested
+std::string       reconnect_why;
 std::thread       manager_thread;
 bool              manager_started;
 
@@ -515,6 +520,26 @@ int ctrl(struct usbd_pipe *pipe, struct usbd_urb *urb, bool in, u8 req, u16 inde
 	return rc;
 }
 
+// GET_CONFIGURATION (standard, device to host, 1 byte) on an open EP0
+// pipe: the configuration value, 0 = not configured yet, -1 = no answer.
+int get_configuration(struct usbd_pipe *pipe)
+{
+	Urb urb(usbd_alloc_urb(nullptr));
+	UsbBuf usb_buf = usb_alloc(8);
+	u32 got = 0;
+
+	if (!urb || !usb_buf)
+		return -1;
+	usb_buf.get()[0] = 0;
+	usbd_setup_vendor(urb.get(), URB_DIR_IN, kUsbGetConfiguration,
+	                  USB_TYPE_STANDARD | USB_RECIPIENT_DEVICE | USB_DIRECTION_HOST, 0, 0,
+	                  usb_buf.get(), 1);
+	int rc = usbd_io(urb.get(), pipe, nullptr, nullptr, kConfigTimeoutMs);
+	if (rc != EOK || !urb_ok(urb.get(), &got) || got < 1)
+		return -1;
+	return usb_buf.get()[0];
+}
+
 enum class Switch {
 	Started,  // START sent (phone will re-enumerate)
 	NotAoa,   // it refused GET_PROTOCOL
@@ -583,6 +608,9 @@ struct DevEntry {
 	int                    reopen_tries = 0;
 	unsigned               inserted_at = 0; // log_ms() of the insertion
 	unsigned               handshake_at = 0; // log_ms() of the next AOA handshake, 0 = no
+	unsigned               config_poll_at = 0; // log_ms() of the next GET_CONFIGURATION, 0 = no
+	struct usbd_pipe      *ctrl_pipe = nullptr; // EP0, open while polling
+	int                    config_polls = 0;
 	int                    handshake_tries = 0;
 	bool                   retryable = false; // a handshake failed in a way worth retrying
 };
@@ -709,6 +737,61 @@ void acc_reopen_due()
 	}
 }
 
+// Stops polling a device's configuration: closes EP0 and detaches. Only
+// here, never between polls: a detach aborts other clients' URBs on the
+// device too (docs/usb-stack.md), the media launcher's probe included.
+void config_poll_end(DevEntry *d)
+{
+	if (d->ctrl_pipe != nullptr) {
+		close_pipe_wait(d->ctrl_pipe);
+		d->ctrl_pipe = nullptr;
+	}
+	dev_release(d);
+	d->config_poll_at = 0;
+}
+
+// Polls GET_CONFIGURATION on newly inserted devices (aoa_plan.h): once the
+// media launcher has selected a configuration its probe is over, so the
+// handshake moves up to kConfigMarginMs later; it stays at
+// kHandshakeFirstMs after the insertion otherwise.
+void config_poll_due()
+{
+	unsigned now = log_ms();
+
+	for (DevEntry &entry : devs) {
+		DevEntry *d = &entry;
+
+		if (!d->used || d->config_poll_at == 0 || (int)(now - d->config_poll_at) < 0)
+			continue;
+		u32 since = now - d->inserted_at;
+		int value = d->ctrl_pipe != nullptr ? get_configuration(d->ctrl_pipe) : -1;
+		d->config_polls++;
+		if (value > 0) {
+			u32 at = aoa_plan::handshake_after(since);
+			char detail[80];
+
+			log_msg("usb:   configuration %d selected %u ms after insertion (%d polls): "
+			        "handshake at +%u ms", value, (unsigned)since, d->config_polls, (unsigned)at);
+			config_poll_end(d);
+			d->handshake_at = d->inserted_at + at;
+			if (d->handshake_at == 0)
+				d->handshake_at = 1;
+			std::snprintf(detail, sizeof(detail), "USB device %04x:%04x ready - handshake",
+			              (unsigned)d->inst.ident.vendor, (unsigned)d->inst.ident.device);
+			set_state(State::Waiting, detail);
+			continue;
+		}
+		if (!aoa_plan::keep_polling(since + aoa_plan::kConfigPollMs)) {
+			log_msg("usb:   no configuration after %u ms (%d polls, last %s): handshake at +%u ms",
+			        (unsigned)since, d->config_polls, value < 0 ? "no answer" : "0",
+			        kHandshakeFirstMs);
+			config_poll_end(d);
+			continue;
+		}
+		d->config_poll_at = due_in(aoa_plan::kConfigPollMs);
+	}
+}
+
 // Attempt the AOA handshake on a (non-accessory) device whose time has come.
 // A phone can answer GET_PROTOCOL (v2) and two strings, then fail
 // SEND_STRING 2 with "device did not answer"; giving it up for good loses
@@ -724,6 +807,8 @@ void handshake_due()
 			continue;
 		d->handshake_at = 0;
 		d->handshake_tries++;
+		if (d->config_poll_at != 0 || d->ctrl_pipe != nullptr)
+			config_poll_end(d);
 		int rc = usbd_attach(conn, &d->inst, 0, &d->dev);
 		if (rc != EOK) {
 			log_msg("usb: AOA handshake %d/%d: attach %s", d->handshake_tries,
@@ -842,12 +927,24 @@ void on_insert(usbd_device_instance_t *in)
 	// runs inside that window (+0.2 s, +1.3 s) fails: GET_PROTOCOL
 	// is answered, then DEV_NOANSWER on the next request and on everything
 	// after it - a reset device - and io-usb reported the phone removed
-	// 3-5 s later. The handshake waits kHandshakeFirstMs. If the
-	// phone is reset anyway, its re-insertion starts over with a new entry.
-	std::snprintf(detail, sizeof(detail), "USB device %04x:%04x found - handshake in %u s",
-	              (unsigned)dd->idVendor, (unsigned)dd->idProduct, kHandshakeFirstMs / 1000);
-	dev_release(d);                   // keep the entry until it is removed; frees dd
+	// 3-5 s later. The probe ends with usbd_select_config, so the
+	// handshake waits until GET_CONFIGURATION reads non-zero
+	// (config_poll_due, aoa_plan.h), at most kHandshakeFirstMs. The device
+	// stays attached with EP0 open while polling: a detach in between
+	// would abort the launcher's own URBs. If the phone is reset anyway,
+	// its re-insertion starts over with a new entry.
+	std::snprintf(detail, sizeof(detail), "USB device %04x:%04x found - waiting for the media launcher",
+	              (unsigned)dd->idVendor, (unsigned)dd->idProduct);
 	d->handshake_at = due_in(kHandshakeFirstMs);
+	usbd_descriptors_t *ep0 = usbd_parse_descriptors(d->dev, nullptr, USB_DESC_DEVICE, 0, nullptr);
+	if (ep0 != nullptr && usbd_open_pipe(d->dev, ep0, &d->ctrl_pipe) == EOK) {
+		d->config_poll_at = due_in(0);
+	} else {
+		log_msg("usb:   no control pipe for GET_CONFIGURATION: handshake at +%u ms",
+		        kHandshakeFirstMs);
+		d->ctrl_pipe = nullptr;
+		dev_release(d);               // keep the entry until it is removed; frees dd
+	}
 	set_state(State::Waiting, detail);
 }
 
@@ -882,7 +979,7 @@ void on_remove(usbd_device_instance_t *in)
 		link_drop("phone disconnected", State::Waiting);
 	else if (d->is_acc)               // broken earlier, reopen pending
 		set_state(State::Waiting, "phone disconnected");
-	dev_release(d);
+	config_poll_end(d);               // closes EP0 if polling, then dev_release
 	d->used = false;
 }
 
@@ -933,6 +1030,8 @@ void manager()
 	for (;;) {
 		Event ev;
 		bool have;
+		bool do_reconnect = false;
+		std::string rec_why;
 		{
 			std::unique_lock<std::mutex> lock(qlock);
 			if (stopping)
@@ -946,6 +1045,12 @@ void manager()
 				continue;
 			}
 			wait_locked(lock, cfg.tick_ms);
+			if (reconnect_req) {
+				do_reconnect = true;
+				rec_why = reconnect_why;
+				reconnect_req = false;
+				reconnect_why.clear();
+			}
 			have = !queue.empty();
 			if (have) {
 				ev = queue.front();
@@ -959,10 +1064,20 @@ void manager()
 			else
 				on_remove(&ev.inst);
 		}
+		if (do_reconnect && acc) {
+			DevEntry *d = acc_entry;
+			log_msg("usb: reconnect requested (%s)", rec_why.c_str());
+			link_drop(rec_why.c_str(), State::Waiting);
+			if (d != nullptr && d->used && d->is_acc) {
+				d->reopen_tries = 0;
+				d->reopen_at = due_in(kReopenDelayMs);
+			}
+		}
 		if (acc && acc->broken())
 			acc_broken();
 		if (!acc)
 			acc_reopen_due();
+		config_poll_due();
 		handshake_due();
 		if (switch_since != 0 && log_ms() - switch_since > kSwitchTimeoutMs) {
 			switch_since = 0;
@@ -1037,6 +1152,17 @@ void stop()
 	qcond.notify();
 	manager_thread.join();
 	manager_started = false;
+}
+
+void reconnect(const char *why)
+{
+	{
+		std::lock_guard<std::mutex> lock(qlock);
+		reconnect_req = true;
+		reconnect_why = why != nullptr ? why : "reconnect";
+		kick = true;
+	}
+	qcond.notify();
 }
 
 } // namespace aoa_host
