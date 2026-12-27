@@ -9,7 +9,7 @@ Before the video, and after it, the MMI shows a status page.
 
 - **Run:** `android_auto <sd_path> [audio=0|1|all] [video=800|off]
   [rect=full|inset|auto|whole] [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1]
-  [night=auto|day|night] [nav=0|1]` — runs until the SD card is pulled or
+  [night=auto|day|night] [nav=0|1] [tls=chacha|all]` — runs until the SD card is pulled or
   SIGTERM/INT/HUP.
   - `audio=`: by default only Android Auto's system sounds are offered, so
     the phone plays music and navigation itself (its speaker, or Bluetooth
@@ -22,6 +22,8 @@ Before the video, and after it, the MMI shows a status page.
     message is logged as an `aa: nav` line ([navstatus.h](navstatus.h)):
     the first of each type with its bytes, then each change, the position
     at most every 5 s. The `stats:` line counts them (`N nav`).
+  - `tls=`: `chacha` (default) offers only ChaCha20-Poly1305, `all` every
+    suite of the build (the phone then picks AES-128-GCM).
   - `video=off`: the video is counted and dropped, nothing is patched.
   - `rect=`: io-media's picture rectangle (default `inset`; `full`, `auto`,
     `whole`). Destinations in [native800.h](../common/v800/native800.h).

@@ -124,6 +124,7 @@ struct Tls::Impl {
 
 	std::vector<u8>  in;       // from the phone, not yet read by mbedTLS
 	usize                in_off = 0;
+	std::vector<int>         suites;
 	std::vector<u8> *out = nullptr;   // where mbedTLS writes, during a call
 	bool                  done = false;
 
@@ -194,7 +195,8 @@ void Tls::set_error(const char *what, int rc)
 	error_ = line;
 }
 
-bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::string *err)
+bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::string *err,
+               bool chacha_only)
 {
 	static const char kPers[] = "mmi3g android_auto";
 	int rc = mbedtls_ctr_drbg_seed(&d_->drbg, seed_source, nullptr,
@@ -225,6 +227,18 @@ bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::str
 	mbedtls_ssl_conf_authmode(&d_->conf, MBEDTLS_SSL_VERIFY_NONE);
 	mbedtls_ssl_conf_rng(&d_->conf, mbedtls_ctr_drbg_random, &d_->drbg);
 	mbedtls_ssl_conf_dbg(&d_->conf, debug_cb, nullptr);
+	if (chacha_only) {
+		d_->suites.clear();
+		const int *all = mbedtls_ssl_list_ciphersuites();
+		for (int i = 0; all[i] != 0; i++) {
+			const char *name = mbedtls_ssl_get_ciphersuite_name(all[i]);
+			if (name != nullptr && std::strstr(name, "CHACHA20") != nullptr)
+				d_->suites.push_back(all[i]);
+		}
+		d_->suites.push_back(0);
+		if (d_->suites.size() > 1)
+			mbedtls_ssl_conf_ciphersuites(&d_->conf, d_->suites.data());
+	}
 	mbedtls_ssl_conf_min_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	mbedtls_ssl_conf_max_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	rc = mbedtls_ssl_conf_own_cert(&d_->conf, &d_->cert, &d_->key);

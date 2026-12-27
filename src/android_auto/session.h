@@ -105,6 +105,10 @@ struct Config {
 	// Offer a location sensor (SENSOR_LOCATION): the app feeds positions
 	// with Session::set_location().
 	bool        location = false;
+	// Offer only ChaCha20-Poly1305 for TLS: mbedTLS has no assembly for the
+	// SH-4A, and its AES-GCM in C (what phones pick otherwise) works on
+	// tables, ChaCha20 on 32-bit adds, xors and rotates.
+	bool        tls_chacha_only = false;
 	// Offer NavigationStatusService (type ENUM: maneuvers, roads, lanes,
 	// distances as data) and log what the phone sends on it.
 	bool        nav_status = true;

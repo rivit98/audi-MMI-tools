@@ -18,7 +18,9 @@
 //
 // usage: aa_host [--out DIR] [--cert DIR] [--play] [--no-audio] [--system-audio] [--no-nav]
 //                [--version M.m] [--tls N] [--fps N] [--margins W H] [--ui-config] [--aspect E4]
-//                [--dpi N] [--location LAT,LON] [--location-for S]
+//                [--dpi N] [--location LAT,LON] [--location-for S] [--all-suites]
+//   --all-suites   offer every TLS suite (default: ChaCha20-Poly1305 only, as
+//                  the car app)
 //   --system-audio offer only the system sound sink, as the car app does by
 //                  default (the phone plays music and navigation itself)
 //   --no-nav       don't offer the turn-by-turn service (default: offered,
@@ -333,6 +335,7 @@ int main(int argc, char **argv)
 	std::string out = ".", cert_dir = "third_party/aasdk-cert";
 	bool play = false;
 	aa::Config cfg;
+	cfg.tls_chacha_only = true;
 	DeskLocation loc;
 	int tls = 1;
 	for (int i = 1; i < argc; i++) {
@@ -354,7 +357,9 @@ int main(int argc, char **argv)
 		else if (a == "--version" && i + 1 < argc && std::sscanf(argv[++i], "%u.%u", &m, &n) == 2) {
 			cfg.version_major = (u16)m;
 			cfg.version_minor = (u16)n;
-		} else if (a == "--tls" && i + 1 < argc)
+		} else if (a == "--all-suites")
+			cfg.tls_chacha_only = false;
+		else if (a == "--tls" && i + 1 < argc)
 			tls = std::atoi(argv[++i]);
 		else if (a == "--fps" && i + 1 < argc)
 			cfg.video_fps = (unsigned)std::atoi(argv[++i]);
@@ -379,7 +384,7 @@ int main(int argc, char **argv)
 		else {
 			std::fprintf(stderr, "usage: %s [--out DIR] [--cert DIR] [--play] [--no-audio] "
 			                     "[--system-audio] [--no-nav] [--version M.m] [--tls N] [--fps N] [--margins W H] [--ui-config] "
-			                     "[--aspect E4] [--dpi N] [--location LAT,LON] [--location-for S]\n", argv[0]);
+			                     "[--aspect E4] [--dpi N] [--location LAT,LON] [--location-for S] [--all-suites]\n", argv[0]);
 			return 2;
 		}
 	}

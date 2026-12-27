@@ -333,7 +333,7 @@ std::vector<u8> Session::discovery_response() const
 bool Session::start(const std::string &cert_pem, const std::string &key_pem)
 {
 	std::string err;
-	if (!tls_.init(cert_pem, key_pem, &err)) {
+	if (!tls_.init(cert_pem, key_pem, &err, cfg_.tls_chacha_only)) {
 		fail("TLS setup: " + err);
 		return false;
 	}

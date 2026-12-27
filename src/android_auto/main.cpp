@@ -24,6 +24,7 @@
 //
 // usage: android_auto <sd_path> [audio=0|1|all] [video=800|off] [rect=full|inset|auto|whole]
 //                     [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night] [nav=0|1]
+//                     [tls=chacha|all]
 //   audio=1     (default) offer only Android Auto's system sounds: the phone
 //               then plays music and navigation itself (its speaker, or
 //               Bluetooth to the car). audio=all also offers media and
@@ -45,6 +46,8 @@
 //   nav=0       don't offer the turn-by-turn service (default 1: Android
 //               Auto's maneuvers, roads, lanes and distances, logged as
 //               "aa: nav" lines; navstatus.h)
+//   tls=        chacha (default): offer only ChaCha20-Poly1305 (session.h,
+//               tls_chacha_only); all: every suite, the phone picks
 #include "types.h"
 #include <cstdarg>
 #include <cstdio>
@@ -811,6 +814,8 @@ static void teardown(bool hard)
 			screen_no_show_on_close();
 		screen_close();
 	}
+		else if (std::strcmp(a, "tls=chacha") == 0 || std::strcmp(a, "tls=all") == 0)
+			o.cfg.tls_chacha_only = a[4] == 'c';
 	camera::stop();
 	cargps::stop();
 	cpumon_stop();
@@ -824,7 +829,8 @@ int main(int argc, char *argv[])
 
 	if (argc < 2 || !parse_args(argc, argv, opt)) {
 		std::fprintf(stderr, "usage: %s <sd_path> [audio=0|1|all] [video=800|off] [rect=full|inset|auto|whole] "
-		             "[sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night] [nav=0|1]\n",
+		             "[sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1] [night=auto|day|night] [nav=0|1] "
+		             "[tls=chacha|all]\n",
 		             argv[0]);
 		return 2;
 	}
@@ -836,14 +842,14 @@ int main(int argc, char *argv[])
 		std::fprintf(stderr, "android_auto: cannot open %s, logging to stdout only\n", path);
 	log_set_tap(tail_tap);
 	log_msg("android_auto start, pid=%d, protocol %u.%u, audio %s, video acks %s%u%s, location %s, "
-	        "night %s, turn-by-turn %s",
+	        "night %s, turn-by-turn %s, TLS %s",
 	        getpid(), opt.cfg.version_major, opt.cfg.version_minor,
 	        !opt.cfg.audio ? "off" : opt.cfg.audio_media ? "all (media and guidance dropped)"
 	                                                     : "system sounds only (the phone plays the rest)",
 	        opt.cfg.video_fps ? "paced to " : "at once", opt.cfg.video_fps,
 	        opt.cfg.video_fps ? " fps" : "", opt.cfg.location ? "the car's GPS" : "none",
 	        opt.night == Night::Auto ? "from the GPS time" : opt.night == Night::Day ? "day" : "night",
-	        opt.cfg.nav_status ? "logged" : "off");
+	        opt.cfg.nav_status ? "logged" : "off", opt.cfg.tls_chacha_only ? "ChaCha20 only" : "any suite");
 	quit::Config qc;
 	qc.sd_path = sd_path;                     // no watchdog: runs until SD pull / signal
 	qc.cleanup = teardown;
@@ -853,6 +859,7 @@ int main(int argc, char *argv[])
 	aa::Tls::set_debug(1);            // mbedTLS errors into the log
 
 	camera::start();                  // before the video: its switch videos wait for the camera
+	opt.cfg.tls_chacha_only = true;
 	if (opt.cfg.location || opt.night == Night::Auto)
 		cargps::start();                  // positions, and the time for the night mode
 	opt.video.sd_path = sd_path;
