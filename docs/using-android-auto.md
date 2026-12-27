@@ -25,10 +25,21 @@ There are two ways to do it. Both use a USB cable and the same SD card.
 | Touch control | **none yet** | on the phone: tap the copy of the car's screen |
 | GPS | the car's | the car's, or the phone's when the car has none |
 | Dark mode | by itself, after sunset | by itself, or fixed to day or night |
+| Changes the MMI's running programs | yes, in memory only, until it ends or the MMI restarts | **no** |
 | Known flaw | a black blink (~0.5 s) about every half a minute | a small jump about every half a minute |
 
-**Start with Direct**: there's nothing to set up. Take the phone app if you
-want to tap around in Android Auto, or if Direct shows no picture.
+**On the tested MMI version, start with Direct**: there's nothing to set up.
+Take the phone app if you want to tap around in Android Auto, or if Direct
+shows no picture.
+
+**On any other MMI version, try the phone app first. It is the safer way.** To
+show the full-size picture, Direct changes a few values in the MMI's own video
+programs while they run. It checks each value first and stops if one isn't
+what it expects. The phone app sends a picture the MMI can already show, so it
+changes none of them. It may still not work on another version.
+
+Neither way installs or saves anything in the MMI. If video or the reversing
+camera misbehaves afterwards, [restart the MMI](#if-something-goes-wrong).
 
 ## What you need
 
