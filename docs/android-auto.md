@@ -175,7 +175,7 @@ Android Auto's stream needs on top of the phone app's:
   video STOP, START and codec config, and the IDR comes 0.7–1.0 s after the
   request [repo: on the car, 5 requests, 5 IDRs].
 - **Frame size.** Frames average ~5 KB, but an IDR of a busy screen was
-  157 KB [repo]: every frame is padded to 160 KB (`frame_kb=`), ~4.9 MB/s
+  157 KB [repo]: every frame is padded to 160 KB (`kFrameKb`, native.cpp), ~4.9 MB/s
   for io-media at 30 fps. 128 KB at 25 fps (3.3 MB/s) keeps up, 256 KB
   (6.7 MB/s) falls behind (phone-mirroring §7.13). 160 KB at 30 fps mostly
   keeps up: io-media 0–1 frames behind, with two catch-ups in 4 min (6–8
@@ -185,9 +185,9 @@ Android Auto's stream needs on top of the phone app's:
   ~80 % of its width, black on the right, round icons ~0.82 as wide as tall
   [repo: photos on the car]. That is io-media's scale of 720 / 800 on the
   destination (hw-vid-research.md §3.6). Four rectangles were compared
-  on the car (`rect=`): `full` (0,0–889,480), `inset` (12,0–889,480),
+  on the car: `full` (0,0–889,480), `inset` (12,0–889,480),
   `auto` and `whole` [repo]. `full` fills the panel but loses a few columns at the left (the
-  panel's hidden edge); `inset` shows the whole picture and is the default;
+  panel's hidden edge); `inset` shows the whole picture and is what the app uses;
   `auto` and `whole` leave a black band at the right. The ruler clip gives
   the same order (hw-vid-research.md §3.6).
 - **The rear camera** shares the capture (rear-camera.md §9). While it is up,

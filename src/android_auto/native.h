@@ -22,23 +22,15 @@
 #ifndef ANDROID_AUTO_NATIVE_H
 #define ANDROID_AUTO_NATIVE_H
 
-#include "native800.h"
 #include "types.h"
 
 #include <string>
 
 namespace native {
 
-struct Options {
-	bool on = true;                     // video=800 (false: video=off, counted and dropped)
-	v800::Rect rect = v800::Rect::Inset;
-	bool size_in = true;                // capture 800 samples a line (sizein=1)
-	u32 frame_kb = 160;                 // every frame padded to this; bigger ones dropped
-	std::string sd_path;                // clips/ (the 25 fps switch video)
-};
-
-// "" or why the video stays off (no switch video on the card).
-std::string start(const Options &o);
+// sd_path: the card (clips/ has the 25 fps switch video). "" or why the
+// video stays off (then counted and dropped).
+std::string start(const std::string &sd_path);
 void shutdown();
 // quit's hard path: the unit's video path back, nothing else.
 void hard_revert();
@@ -51,7 +43,7 @@ void session_end(const char *why);
 
 bool active();
 void screen_released(bool released);
-// For the status page: "800x480 live, rect whole" etc.
+// For the status page: "800 native" etc.
 std::string state();
 
 } // namespace native

@@ -45,20 +45,14 @@ class Player;
 
 namespace v800 {
 
-// io-media's picture rectangle, in the order the knob cycles them. The
-// destination is on io-media's 720 grid and scaled by 720 / the stream's
-// width, so 0..720 covers only ~648 panel columns of an 800 stream
-// (docs/hw-vid-research.md §3.6). All but Auto take the whole capture
-// (source 0,0-720,480, all 800 columns with SIZE_IN 800):
-//   Full   destination 0,0-889,480: the panel's width (889 = 800 * 800 / 720)
-//   Inset  12,0-889,480: the panel's first ~10 columns, which hide the video
-//          layer, kept (the picture ~1.5 % narrower)
+// io-media's picture rectangle. The destination is on io-media's 720 grid
+// and scaled by 720 / the stream's width, so 0..720 covers only ~648 panel
+// columns of an 800 stream (docs/hw-vid-research.md §3.6).
+//   Inset  the whole capture (source 0,0-720,480: all 800 columns with
+//          SIZE_IN 800) to 12,0-889,480: the panel's width (889 = 800 * 800
+//          / 720) without its first ~10 columns, which hide the video layer
 //   Auto   io-media's own fit (a centred source crop, black bars)
-//   Whole  0,0-720,480: ~648 columns, squeezed to ~81 % (kept for comparison)
-enum class Rect : u8 { Full, Inset, Auto, Whole };
-constexpr unsigned kRects = 4;
-const char *rect_name(Rect r);
-bool parse_rect(const char *s, Rect &out);
+enum class Rect : u8 { Inset, Auto };
 
 class Native {
 public:

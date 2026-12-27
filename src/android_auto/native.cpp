@@ -23,6 +23,7 @@ extern "C" {
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -51,6 +52,7 @@ constexpr unsigned kStartMs = 1000;          // play -> picture on
 // into a stream), so 100 ms only held acks once it was already full, and
 // each catch-up moves the clock back to the present.
 constexpr unsigned kAheadMs = 33;
+constexpr u32 kFrameKb = 160;                // every frame padded to this; bigger ones dropped
 constexpr unsigned kIdrEveryMs = 3000;       // IDR requests at most this often
 constexpr unsigned kResyncMs = 2500;         // still no IDR this long after refusing for one: ask again
 constexpr unsigned kSizeInAfterMs = 2000;    // SIZE_IN this long after the graph plays
@@ -71,7 +73,7 @@ struct Clip {
 	u32 sample_size = 0;
 };
 
-Options opt;
+bool enabled = false;                       // start() went well (set before any video comes)
 Clip clip;
 v800::Native nat;
 
@@ -304,7 +306,7 @@ bool start_stream(const std::vector<u8> &sps_nal, const std::vector<u8> &pps_nal
 	if (err.empty())
 		err = live::check_decodable(sps, kFps, 800, 31);
 	log_msg("video: codec config %ux%u profile %u level %u, frames padded to %u KB%s%s", sps.width,
-	        sps.height, (unsigned)sps.profile, (unsigned)sps.level, (unsigned)opt.frame_kb,
+	        sps.height, (unsigned)sps.profile, (unsigned)sps.level, (unsigned)kFrameKb,
 	        err.empty() ? "" : ": not playable, ", err.c_str());
 	if (!err.empty())
 		return false;
@@ -318,7 +320,7 @@ bool start_stream(const std::vector<u8> &sps_nal, const std::vector<u8> &pps_nal
 	o.cfg.pps = pps_nal;
 	o.cfg.fps = kFps;
 	o.cfg.ntsc = kNtsc;
-	o.cfg.sample_size = opt.frame_kb * 1024;
+	o.cfg.sample_size = kFrameKb * 1024;
 	o.cfg.declared = 0;                     // as many as fit in 2 GiB
 	o.cfg.fill = true;
 	o.cfg.ring_frames = std::min<u32>(128, std::max<u32>(16, kRingBytes / o.cfg.sample_size));
@@ -436,7 +438,7 @@ void run()
 	unsigned play_seen = 0, last_hold = 0, restarts = 0;
 	bool size_in_done = false, playing_logged = false;
 	u32 resyncs_seen = 0;
-	unsigned rect_set = ~0u;
+	std::optional<v800::Rect> rect_set;     // on this stream's graph, none yet
 	// The rear camera: the HMI shows it through the same capture and puts
 	// its own screen back afterwards, never ours (docs/rear-camera.md §9).
 	camera::Takeover takeover;
@@ -489,7 +491,7 @@ void run()
 				}
 				play_seen = 0;
 				size_in_done = playing_logged = false;
-				rect_set = ~0u;
+				rect_set.reset();
 			}
 		}
 
@@ -500,9 +502,9 @@ void run()
 			cam_up = true;
 			log_msg("video: the rear camera is up: the stream goes on behind it");
 			nat.pause_size_in();
-			if (h != nullptr && h->playing() && patched && rect_set != (unsigned)v800::Rect::Auto)
+			if (h != nullptr && h->playing() && patched && rect_set != v800::Rect::Auto)
 				nat.set_rect(&h->player(), v800::Rect::Auto);
-			rect_set = (unsigned)v800::Rect::Auto;
+			rect_set = v800::Rect::Auto;
 		}
 		using Action = camera::Takeover::Action;
 		switch (takeover.tick(h != nullptr && h->video_on(), camera::active(), camera::clear(), log_ms())) {
@@ -523,7 +525,7 @@ void run()
 		if (cam_up && camera::clear() && !takeover.taken()) {
 			cam_up = false;
 			nat.resume_size_in();
-			rect_set = ~0u;                  // ours again
+			rect_set.reset();                // ours again
 		}
 		if (h == nullptr) {
 			usleep(20 * 1000);
@@ -565,16 +567,13 @@ void run()
 		}
 		if (h->video_on() && !playing_logged) {
 			playing_logged = true;
-			set_status(std::string(patched ? "800 native" : "live") + ", rect " +
-			           v800::rect_name(opt.rect));
+			set_status(patched ? "800 native" : "live");
 		}
-		unsigned want_rect = (unsigned)opt.rect;
-		if (h->playing() && patched && !cam_up && want_rect != rect_set) {
-			rect_set = want_rect;
-			nat.set_rect(&h->player(), (v800::Rect)want_rect);
-			set_status(std::string("800 native, rect ") + v800::rect_name((v800::Rect)want_rect));
+		if (h->playing() && patched && !cam_up && rect_set != v800::Rect::Inset) {
+			rect_set = v800::Rect::Inset;
+			nat.set_rect(&h->player(), v800::Rect::Inset);
 		}
-		if (patched && opt.size_in && !size_in_done && !cam_up && play_seen != 0 &&
+		if (patched && !size_in_done && !cam_up && play_seen != 0 &&
 		    log_ms() - play_seen >= kSizeInAfterMs) {
 			size_in_done = true;
 			nat.size_in_on();
@@ -614,27 +613,21 @@ std::vector<u8> nal_of(const u8 *p, usize n, u8 type)
 
 } // namespace
 
-std::string start(const Options &o)
+std::string start(const std::string &sd_path)
 {
-	opt = o;
-	if (!opt.on)
-		return "";
-	std::string err = load_clip(opt.sd_path + "/clips/" + kSwitchClip);
-	if (!err.empty()) {
-		opt.on = false;
+	std::string err = load_clip(sd_path + "/clips/" + kSwitchClip);
+	if (!err.empty())
 		return err;
-	}
-	log_msg("video: native %s, rect %s, SIZE_IN %s, frames up to %u KB; switch video %u frames",
-	        "800", v800::rect_name(opt.rect), opt.size_in ? "800" : "off", (unsigned)opt.frame_kb,
+	log_msg("video: native 800, frames up to %u KB; switch video %u frames", (unsigned)kFrameKb,
 	        (unsigned)clip.frames.size());
 	quit = false;
 	try {
 		thread = std::thread(run);
 		thread_started = true;
 	} catch (const std::system_error &) {
-		opt.on = false;
 		return "no thread";
 	}
+	enabled = true;
 	return "";
 }
 
@@ -654,7 +647,7 @@ void hard_revert()
 
 void config(const u8 *p, usize n)
 {
-	if (!opt.on)
+	if (!enabled)
 		return;
 	std::vector<u8> sps = nal_of(p, n, h264::kSps), pps = nal_of(p, n, h264::kPps);
 	if (sps.empty() || pps.empty()) {
@@ -671,7 +664,7 @@ void config(const u8 *p, usize n)
 
 void frame(const u8 *p, usize n)
 {
-	if (!opt.on)
+	if (!enabled)
 		return;
 	bool idr = false;
 	for (const h264::Nal &nal : h264::split_annexb(p, n))
@@ -720,7 +713,7 @@ void frame(const u8 *p, usize n)
 
 bool may_ack()
 {
-	if (!opt.on)
+	if (!enabled)
 		return true;
 	std::lock_guard<std::mutex> lock(mu);
 	bool ok = hw || !(config_pending || making);   // the stream is being made: the next frame can wait
@@ -748,7 +741,7 @@ bool idr_wanted()
 
 void session_end(const char *why)
 {
-	if (!opt.on)
+	if (!enabled)
 		return;
 	std::lock_guard<std::mutex> lock(mu);
 	end_pending = true;
@@ -769,8 +762,8 @@ void screen_released(bool released)
 
 std::string state()
 {
-	if (!opt.on)
-		return "off (video=off)";
+	if (!enabled)
+		return "off";
 	std::lock_guard<std::mutex> lock(mu);
 	return status_line;
 }

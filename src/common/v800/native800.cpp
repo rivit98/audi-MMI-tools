@@ -24,9 +24,7 @@ constexpr u32 kCinitNtsc = 0x8096f908;
 constexpr u32 kPmePitch = 0x200448;      // the media port's capture pitch
 // io-media's 720x480 grid (docs/hw-vid-research.md §3.6)
 constexpr i32 kSrcWhole[4] = {0, 0, 720, 480};
-constexpr i32 kDstWhole[4] = {0, 0, 720, 480};
-constexpr i32 kDstFull[4] = {0, 0, 889, 480};    // 800 * 800 / 720: the panel's width
-constexpr i32 kDstInset[4] = {12, 0, 889, 480};  // past the panel's hidden ~10 columns
+constexpr i32 kDstInset[4] = {12, 0, 889, 480};  // 889 = 800 * 800 / 720, 12 = past the panel's hidden ~10 columns
 
 std::string hex32(u32 v)
 {
@@ -36,27 +34,6 @@ std::string hex32(u32 v)
 }
 
 } // namespace
-
-const char *rect_name(Rect r)
-{
-	switch (r) {
-	case Rect::Full: return "full";
-	case Rect::Inset: return "inset";
-	case Rect::Auto: return "auto";
-	case Rect::Whole: return "whole";
-	}
-	return "?";
-}
-
-bool parse_rect(const char *s, Rect &out)
-{
-	for (unsigned i = 0; i < kRects; i++)
-		if (std::strcmp(s, rect_name((Rect)i)) == 0) {
-			out = (Rect)i;
-			return true;
-		}
-	return false;
-}
 
 std::string Native::load_image()
 {
@@ -263,8 +240,7 @@ int Native::set_rect(Player *p, Rect r)
 	props.flags = r == Rect::Auto ? 1 : 0;
 	if (r != Rect::Auto) {
 		std::memcpy(props.src, kSrcWhole, sizeof(props.src));
-		const i32 *dst = r == Rect::Full ? kDstFull : r == Rect::Inset ? kDstInset : kDstWhole;
-		std::memcpy(props.dst, dst, sizeof(props.dst));
+		std::memcpy(props.dst, kDstInset, sizeof(props.dst));
 		rect_custom_ = true;
 	}
 	int rc;
@@ -282,7 +258,7 @@ int Native::set_rect(Player *p, Rect r)
 	}
 	if (r == Rect::Auto && rc == EOK)
 		rect_custom_ = false;
-	log_msg("v800: picture rectangle %s (src %d,%d-%d,%d -> dst %d,%d-%d,%d)%s: %s", rect_name(r),
+	log_msg("v800: picture rectangle %s (src %d,%d-%d,%d -> dst %d,%d-%d,%d)%s: %s", r == Rect::Auto ? "auto" : "inset",
 	        (int)props.src[0], (int)props.src[1], (int)props.src[2], (int)props.src[3], (int)props.dst[0],
 	        (int)props.dst[1], (int)props.dst[2], (int)props.dst[3], p != nullptr ? "" : " through own graph",
 	        rc == EOK ? "set" : std::strerror(rc));

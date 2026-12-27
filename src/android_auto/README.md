@@ -7,35 +7,14 @@ with the unit's video path set for 800 in RAM
 ([docs/android-auto.md §4.1](../../docs/android-auto.md), "Native 800").
 Before the video, and after it, the MMI shows a status page.
 
-- **Run:** `android_auto <sd_path> [audio=0|1|all] [video=800|off]
-  [rect=full|inset|auto|whole] [sizein=0|1] [frame_kb=N] [fps=N] [gps=0|1]
-  [night=auto|day|night] [nav=0|1] [tls=chacha|all]` — runs until the SD card is pulled or
-  SIGTERM/INT/HUP.
-  - `audio=`: by default only Android Auto's system sounds are offered, so
-    the phone plays music and navigation itself (its speaker, or Bluetooth
-    to the car). `all` also offers media and guidance, which then go silent
-    (the app counts and drops all sound); `0` offers none.
-  - `night=`: `auto` (default) from the car's GPS time and position, `day`
-    or `night` fixed.
-  - `nav=0`: don't offer Android Auto's turn-by-turn service. By default it
-    is offered as data (maneuver, road, lanes, distances, ETA) and each
-    message is logged as an `aa: nav` line ([navstatus.h](navstatus.h)):
-    the first of each type with its bytes, then each change, the position
-    at most every 5 s. The `stats:` line counts them (`N nav`).
+- **Run:** `android_auto <sd_path> [tls=chacha|all]` — runs until the SD card
+  is pulled or SIGTERM/INT/HUP.
   - `tls=`: `chacha` (default) offers only ChaCha20-Poly1305, `all` every
     suite of the build (the phone then picks AES-128-GCM).
-  - `video=off`: the video is counted and dropped, nothing is patched.
-  - `rect=`: io-media's picture rectangle (default `inset`; `full`, `auto`,
-    `whole`). Destinations in [native800.h](../common/v800/native800.h).
-    The main knob does nothing in the app (the HMI gets it).
-  - `sizein=0`: the capture stays at 720 samples a line (default 800).
-  - `frame_kb=N`: every frame padded to N KB, bigger ones dropped
-    (default 160).
-  - `fps=N` (`video=off` only): video acks at most N per second (default 0
-    = at once). With the video on, the stream paces the acks.
+  - The main knob does nothing in the app (the HMI gets it).
 - **Needs** `clips/c13_h264_480.h264` (the switch video; `make sd` copies
   it) and `aa/headunit.crt` + `.key`.
-- **Output:** `var/android_auto.log` (every protocol step; `stats:`, `pace:`,
+- **Output:** `var/android_auto.log` (every protocol step; `stats:`,
   `cpu:` and `video:` every 10 s; `v800:` for every change to the unit),
   USB slog snapshots.
 - **Build:**
@@ -65,11 +44,12 @@ Before the video, and after it, the MMI shows a status page.
   (not shown). Steps and checks: [docs/hw-vid-research.md §3](../../docs/hw-vid-research.md).
 - **Video** ([native.cpp](native.cpp)): each codec config starts an
   `HwStream` (30 fps timed at 29.97, the DSP's NTSC output rate; frames
-  padded to `frame_kb`); frames that arrive while
+  padded to 160 KB, bigger ones dropped); frames that arrive while
   it is being made are kept and go in first (Android Auto's first IDR
   follows its codec config at once). 2 s after the graph plays, the
   capture records take 800 samples a line (`SIZE_IN`, held once a second);
-  io-media's picture rectangle is set. While the rear camera is up the
+  io-media's picture rectangle is set (`Rect::Inset`,
+  [native800.h](../common/v800/native800.h)). While the rear camera is up the
   stream goes on behind it, with `SIZE_IN` back at 720 and io-media's fit
   at auto for the camera; 1 s after it the picture is taken back
   (`camera::Takeover`), then 800 and the rectangle again. The switch
@@ -80,7 +60,14 @@ Before the video, and after it, the MMI shows a status page.
 - **Location:** the car's GPS fix (ndr's `AllGps` through
   [common/cargps](../common/cargps/cargps.h)) goes to Android Auto as its
   location sensor, once a second while the fix is valid; the phone's GPS
-  is never used. `gps=0` offers no location.
+  is never used.
+- **Turn-by-turn:** offered as data (maneuver, road, lanes, distances, ETA);
+  each message is logged as an `aa: nav` line ([navstatus.h](navstatus.h)):
+  the first of each type with its bytes, then each change, the position at
+  most every 5 s. The `stats:` line counts them (`N nav`).
+- **Sound:** only Android Auto's system sounds are offered, so the phone
+  plays music and navigation itself (its speaker, or Bluetooth to the car).
+  The app counts and drops what comes.
 - **Night mode:** from the car's GPS time (UTC, taken only with a fix, then
   carried on by the monotonic clock) and position: night from sunset + 15
   min to sunrise − 15 min, NOAA's approximation as in the phone app's
@@ -135,16 +122,15 @@ Before the video, and after it, the MMI shows a status page.
   catch-up (io-media starts reading late).
 - The restart every ~7 min (io-media's 2 GiB at 160 KB a frame): the
   picture comes back by itself within ~4 s.
-- The picture rectangle: `inset` (12,0–889,480) shows the whole picture
-  across the panel; `full` loses a few columns at the left, `auto` and
-  `whole` leave a black band at the right.
+- The picture rectangle (12,0–889,480) shows the whole picture across the
+  panel; the others tried are worse (docs/android-auto.md §4.1).
 - The rear camera while the video runs: `SIZE_IN` 720 and auto fit for the
   camera, the picture taken back ~1 s after it; the camera looks normal.
 - Night mode from the car's GPS time: Android Auto turns dark.
-- Turn-by-turn (`nav=1`): Google Maps sends the older `TURN_EVENT` /
+- Turn-by-turn: Google Maps sends the older `TURN_EVENT` /
   `DISTANCE_EVENT` messages (about one a second) with only the system sound
   sink offered; logged as `aa: nav ...`.
-- Sound (default `audio=1`): Maps' spoken directions come from the phone;
+- Sound: Maps' spoken directions come from the phone;
   nothing reaches the app (`stats: ... audio 0/0/0 KB`).
 - The car's GPS as Android Auto's location: asked for, one a second
   (log: `aa: first location sent`, the `locations` count in `stats:`); Maps shows the car in the right place (with the phone's own
