@@ -10,7 +10,7 @@ AA_CERT      := third_party/aasdk-cert
 AA_CERT_SHA  := 85b5043a09b1ba9464f745e6917bdbaa2bc582fe48cb727a7787c1a832a773e4  headunit.crt\n9e837a172a1eef5b05cda9df9d086753639648a17f76c2c939bcbd094aa972f2  headunit.key
 AA_PROTO     := third_party/aasdk-proto
 AA_PROTO_SHA := 095c1088225c88032b1b29a415df13a0b12a87bf80e07747d872aaa4151501f4
-AA_INC       := -Isrc/android_auto -Isrc/common/mbedtls -I$(MBEDTLS)/include '-DMBEDTLS_CONFIG_FILE="mbedtls_config.h"'
+AA_INC       := -Isrc/android_auto -Isrc/common/mbedtls -I$(MBEDTLS)/include '-DMBEDTLS_CONFIG_FILE="mmi_mbedtls_config.h"'
 AA_CORE      := $(wildcard src/android_auto/*.h) src/android_auto/session.cpp src/android_auto/tls.cpp \
                 src/android_auto/navstatus.cpp \
                 src/common/usb_chunk.h src/common/pb.h
@@ -49,10 +49,10 @@ $(AA_PROTO)/.done:
 MBEDTLS_BUILD = rm -rf $(@D) && mkdir -p $(@D) && $(RUN) sh -c 'cd $(@D) && \
     ls /src/$(MBEDTLS)/library/*.c | grep -v /net_sockets.c | \
     xargs -P8 -n1 $(1) -O2 -g -Wall -I/src/src/common/mbedtls -I/src/$(MBEDTLS)/include \
-        "-DMBEDTLS_CONFIG_FILE=\"mbedtls_config.h\"" -c && $(2) rcs $(@F) *.o && rm *.o'
-build/mbedtls-sh4/libmbedtls.a: $(MBEDTLS)/.done src/common/mbedtls/mbedtls_config.h
+        "-DMBEDTLS_CONFIG_FILE=\"mmi_mbedtls_config.h\"" -c && $(2) rcs $(@F) *.o && rm *.o'
+build/mbedtls-sh4/libmbedtls.a: $(MBEDTLS)/.done src/common/mbedtls/mmi_mbedtls_config.h
 	$(call MBEDTLS_BUILD,shle-nto-gcc,sh4-linux-gnu-ar)
-build/mbedtls-host/libmbedtls.a: $(MBEDTLS)/.done src/common/mbedtls/mbedtls_config.h
+build/mbedtls-host/libmbedtls.a: $(MBEDTLS)/.done src/common/mbedtls/mmi_mbedtls_config.h
 	$(call MBEDTLS_BUILD,gcc,ar)
 
 # android/Makefile asks for these (the phone app's Android Auto mode)

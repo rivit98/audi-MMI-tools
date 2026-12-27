@@ -12,14 +12,18 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include "mbedtls/ctr_drbg.h"
 #include "mbedtls/debug.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/error.h"
+#include "mbedtls/hmac_drbg.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
+
+#if !defined(COMMON_MBEDTLS_CONFIG_H) || defined(MBEDTLS_AES_C)
+#error "mbedTLS is not configured by src/common/mbedtls/mmi_mbedtls_config.h"
+#endif
 
 #ifdef __QNX__
 #include <sys/neutrino.h>
@@ -68,9 +72,9 @@ void debug_cb(void *, int level, const char *file, int line, const char *msg)
 // The unit has no /dev/random (sloginfo: "Using pseudo random generator"),
 // so the random bytes come from the timing jitter of the CPU's cycle
 // counter around system calls, mixed with whatever /dev/urandom or
-// /dev/random gives where there is one. CTR-DRBG's seed takes it directly
-// (seed_source), which runs it through AES before use. Weak, but what it protects is
-// a USB cable inside the car; the session keys also get the phone's
+// /dev/random gives where there is one. HMAC-DRBG's seed takes it directly
+// (seed_source) and runs it through SHA-256 before use. Weak, but what it
+// protects is a USB cable inside the car; the session keys also get the phone's
 // randomness through ECDHE.
 int entropy_source(void *, u8 *out, usize len, usize *olen)
 {
@@ -99,9 +103,9 @@ int entropy_source(void *, u8 *out, usize len, usize *olen)
 	return 0;
 }
 
-// CTR-DRBG's seed straight from entropy_source, without mbedTLS's entropy
-// pool: on the unit mbedtls_entropy_func fails (-0x003c, CTR-DRBG "entropy
-// source failed") while the same code passes on a PC and under qemu-sh4.
+// HMAC-DRBG's seed straight from entropy_source, without mbedTLS's entropy
+// pool: on the unit mbedtls_entropy_func fails (-0x003c, "entropy source
+// failed") while the same code passes on a PC and under qemu-sh4.
 static int seed_source(void *, u8 *out, usize len)
 {
 	while (len > 0) {
@@ -121,10 +125,9 @@ static int seed_source(void *, u8 *out, usize len)
 struct Tls::Impl {
 	mbedtls_ssl_context      ssl;
 	mbedtls_ssl_config       conf;
-	mbedtls_ctr_drbg_context drbg;
+	mbedtls_hmac_drbg_context drbg;
 	mbedtls_x509_crt         cert;
 	mbedtls_pk_context       key;
-	std::vector<int>         suites;
 
 	std::vector<u8>  in;       // from the phone, not yet read by mbedTLS
 	usize                in_off = 0;
@@ -135,7 +138,7 @@ struct Tls::Impl {
 	{
 		mbedtls_ssl_init(&ssl);
 		mbedtls_ssl_config_init(&conf);
-		mbedtls_ctr_drbg_init(&drbg);
+		mbedtls_hmac_drbg_init(&drbg);
 		mbedtls_x509_crt_init(&cert);
 		mbedtls_pk_init(&key);
 	}
@@ -143,7 +146,7 @@ struct Tls::Impl {
 	{
 		mbedtls_ssl_free(&ssl);
 		mbedtls_ssl_config_free(&conf);
-		mbedtls_ctr_drbg_free(&drbg);
+		mbedtls_hmac_drbg_free(&drbg);
 		mbedtls_x509_crt_free(&cert);
 		mbedtls_pk_free(&key);
 	}
@@ -198,12 +201,12 @@ void Tls::set_error(const char *what, int rc)
 	error_ = line;
 }
 
-bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::string *err,
-               bool chacha_only)
+bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::string *err)
 {
 	static const char kPers[] = "mmi3g android_auto";
-	int rc = mbedtls_ctr_drbg_seed(&d_->drbg, seed_source, nullptr,
-	                           reinterpret_cast<const u8 *>(kPers), sizeof(kPers) - 1);
+	int rc = mbedtls_hmac_drbg_seed(&d_->drbg, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+	                                seed_source, nullptr,
+	                                reinterpret_cast<const u8 *>(kPers), sizeof(kPers) - 1);
 	if (rc != 0) {
 		set_error("random generator", rc);
 		goto fail;
@@ -216,7 +219,7 @@ bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::str
 		goto fail;
 	}
 	rc = mbedtls_pk_parse_key(&d_->key, reinterpret_cast<const u8 *>(key_pem.c_str()),
-	                          key_pem.size() + 1, nullptr, 0, mbedtls_ctr_drbg_random, &d_->drbg);
+	                          key_pem.size() + 1, nullptr, 0, mbedtls_hmac_drbg_random, &d_->drbg);
 	if (rc != 0) {
 		set_error("private key", rc);
 		goto fail;
@@ -227,20 +230,8 @@ bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::str
 		set_error("ssl config", rc);
 		goto fail;
 	}
-	if (chacha_only) {
-		d_->suites.clear();
-		const int *all = mbedtls_ssl_list_ciphersuites();
-		for (int i = 0; all[i] != 0; i++) {
-			const char *name = mbedtls_ssl_get_ciphersuite_name(all[i]);
-			if (name != nullptr && std::strstr(name, "CHACHA20") != nullptr)
-				d_->suites.push_back(all[i]);
-		}
-		d_->suites.push_back(0);
-		if (d_->suites.size() > 1)
-			mbedtls_ssl_conf_ciphersuites(&d_->conf, d_->suites.data());
-	}
 	mbedtls_ssl_conf_authmode(&d_->conf, MBEDTLS_SSL_VERIFY_NONE);
-	mbedtls_ssl_conf_rng(&d_->conf, mbedtls_ctr_drbg_random, &d_->drbg);
+	mbedtls_ssl_conf_rng(&d_->conf, mbedtls_hmac_drbg_random, &d_->drbg);
 	mbedtls_ssl_conf_dbg(&d_->conf, debug_cb, nullptr);
 	mbedtls_ssl_conf_min_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	mbedtls_ssl_conf_max_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);

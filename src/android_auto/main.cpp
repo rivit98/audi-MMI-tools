@@ -22,9 +22,7 @@
 // Runs until the SD card is pulled or it gets SIGTERM/INT/HUP.
 // Writes <sd>/var/android_auto.log (the previous run's: android_auto.prev.log).
 //
-// usage: android_auto <sd_path> [tls=chacha|all]
-//   tls=        chacha (default): offer only ChaCha20-Poly1305 (session.h,
-//               tls_chacha_only); all: every suite, the phone picks
+// usage: android_auto <sd_path>
 #include "types.h"
 #include <cstdarg>
 #include <cstdio>
@@ -92,7 +90,6 @@ aa::Config car_config()
 	// app's relay mode does; offered media / guidance sinks would
 	// take them, and this app has no way to play them
 	cfg.audio_media = false;
-	cfg.tls_chacha_only = true;
 	cfg.video_fps = 0;                // no video on the screen: acked at once (25 made the phone queue)
 	return cfg;
 }
@@ -730,19 +727,6 @@ std::string slurp(const std::string &path)
 	return s;
 }
 
-bool parse_args(int argc, char *argv[], aa::Config &cfg)
-{
-	for (int i = 2; i < argc; i++) {
-		if (std::strcmp(argv[i], "tls=chacha") == 0)
-			cfg.tls_chacha_only = true;
-		else if (std::strcmp(argv[i], "tls=all") == 0)
-			cfg.tls_chacha_only = false;
-		else
-			return false;
-	}
-	return argc >= 2;
-}
-
 } // namespace
 
 static App *the_app = nullptr;                // for teardown, once started
@@ -777,8 +761,8 @@ int main(int argc, char *argv[])
 	char path[256];
 	aa::Config cfg = car_config();
 
-	if (!parse_args(argc, argv, cfg)) {
-		std::fprintf(stderr, "usage: %s <sd_path> [tls=chacha|all]\n", argv[0]);
+	if (argc != 2) {
+		std::fprintf(stderr, "usage: %s <sd_path>\n", argv[0]);
 		return 2;
 	}
 	const char *sd_path = argv[1];
@@ -788,8 +772,8 @@ int main(int argc, char *argv[])
 	if (log_open(path) != 0)
 		std::fprintf(stderr, "android_auto: cannot open %s, logging to stdout only\n", path);
 	log_set_tap(tail_tap);
-	log_msg("android_auto start, pid=%d, protocol %u.%u, TLS %s", getpid(), cfg.version_major,
-	        cfg.version_minor, cfg.tls_chacha_only ? "ChaCha20 only" : "any suite");
+	log_msg("android_auto start, pid=%d, protocol %u.%u", getpid(), cfg.version_major,
+	        cfg.version_minor);
 	quit::Config qc;
 	qc.sd_path = sd_path;                     // no watchdog: runs until SD pull / signal
 	qc.cleanup = teardown;

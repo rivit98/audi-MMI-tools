@@ -7,11 +7,8 @@ with the unit's video path set for 800 in RAM
 ([docs/android-auto.md §4.1](../../docs/android-auto.md), "Native 800").
 Before the video, and after it, the MMI shows a status page.
 
-- **Run:** `android_auto <sd_path> [tls=chacha|all]` — runs until the SD card
-  is pulled or SIGTERM/INT/HUP.
-  - `tls=`: `chacha` (default) offers only ChaCha20-Poly1305, `all` every
-    suite of the build (the phone then picks AES-128-GCM).
-  - The main knob does nothing in the app (the HMI gets it).
+- **Run:** `android_auto <sd_path>` — runs until the SD card is pulled or
+  SIGTERM/INT/HUP. The main knob does nothing in the app (the HMI gets it).
 - **Needs** `clips/c13_h264_480.h264` (the switch video; `make sd` copies
   it) and `aa/headunit.crt` + `.key`.
 - **Output:** `var/android_auto.log` (every protocol step; `stats:`,
@@ -102,11 +99,11 @@ Before the video, and after it, the MMI shows a status page.
     from the phone's previous session. They are dropped for up to 8 s.
   - Log: `aa: TLS decrypt fail`, `aa: back in step after lost USB data`;
     `session: closed` counts the recoveries.
-- **TLS** ([tls.cpp](tls.cpp)): mbedTLS client with aasdk's certificate. Only
-  ChaCha20-Poly1305 is offered: it needs no tables and only 32-bit adds,
-  xors and rotates, so it should cost this CPU less than AES-GCM in plain C
-  [inferred: not measured].
-  CTR-DRBG is seeded straight from `/dev/urandom` + cycle-counter jitter
+- **TLS** ([tls.cpp](tls.cpp)): mbedTLS client with aasdk's certificate. Its
+  only cipher is ChaCha20-Poly1305; AES isn't in the build. The SH-4A has no
+  AES instructions, and AES-GCM in C works on tables, ChaCha20-Poly1305 on
+  32-bit arithmetic only, so it should cost less [inferred: not measured].
+  HMAC-DRBG (SHA-256) is seeded straight from `/dev/urandom` + cycle-counter jitter
   (the unit has no `/dev/random`; `mbedtls_entropy_func` fails with
   `-0x003c`). [utctime-offset.patch](../common/mbedtls/utctime-offset.patch)
   accepts the certificate's `-0700` dates.
@@ -137,8 +134,9 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
-- ChaCha20-Poly1305 only: that the phone accepts it, and what it saves
-  (`cpu:` lines; `tls=all` for comparison).
+- ChaCha20-Poly1305 as the only cipher: that this phone accepts it (one did
+  with the head unit of another MMI 3G project), and what it saves against
+  AES-GCM (`cpu:` lines).
 - Recovery from lost USB data, and opening the link again after a failed
   session.
 - The AOA handshake right after the media launcher instead of 4 s after

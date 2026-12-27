@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-#include "mbedtls/ctr_drbg.h"
+#include "mbedtls/hmac_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
@@ -136,7 +136,7 @@ struct TlsServer {
 	mbedtls_ssl_context      ssl;
 	mbedtls_ssl_config       conf;
 	mbedtls_entropy_context  entropy;
-	mbedtls_ctr_drbg_context drbg;
+	mbedtls_hmac_drbg_context drbg;
 	mbedtls_x509_crt         cert;
 	mbedtls_pk_context       key;
 	std::vector<u8>     in, *out = nullptr;
@@ -164,18 +164,19 @@ struct TlsServer {
 		mbedtls_ssl_init(&ssl);
 		mbedtls_ssl_config_init(&conf);
 		mbedtls_entropy_init(&entropy);
-		mbedtls_ctr_drbg_init(&drbg);
+		mbedtls_hmac_drbg_init(&drbg);
 		mbedtls_x509_crt_init(&cert);
 		mbedtls_pk_init(&key);
 		mbedtls_entropy_add_source(&entropy, aa::entropy_source, nullptr, 32,
 		                           MBEDTLS_ENTROPY_SOURCE_STRONG);
-		return mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy, nullptr, 0) == 0 &&
+		return mbedtls_hmac_drbg_seed(&drbg, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+		                              mbedtls_entropy_func, &entropy, nullptr, 0) == 0 &&
 		       mbedtls_x509_crt_parse(&cert, (const u8 *)crt.c_str(), crt.size() + 1) == 0 &&
 		       mbedtls_pk_parse_key(&key, (const u8 *)k.c_str(), k.size() + 1, nullptr, 0,
-		                            mbedtls_ctr_drbg_random, &drbg) == 0 &&
+		                            mbedtls_hmac_drbg_random, &drbg) == 0 &&
 		       mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_SERVER, MBEDTLS_SSL_TRANSPORT_STREAM,
 		                                   MBEDTLS_SSL_PRESET_DEFAULT) == 0 &&
-		       (mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &drbg),
+		       (mbedtls_ssl_conf_rng(&conf, mbedtls_hmac_drbg_random, &drbg),
 		        // asks for the client certificate; its chain (Google's CA) isn't here
 		        mbedtls_ssl_conf_authmode(&conf, MBEDTLS_SSL_VERIFY_OPTIONAL),
 		        mbedtls_ssl_conf_own_cert(&conf, &cert, &key) == 0) &&
@@ -186,7 +187,7 @@ struct TlsServer {
 	{
 		mbedtls_ssl_free(&ssl);
 		mbedtls_ssl_config_free(&conf);
-		mbedtls_ctr_drbg_free(&drbg);
+		mbedtls_hmac_drbg_free(&drbg);
 		mbedtls_entropy_free(&entropy);
 		mbedtls_x509_crt_free(&cert);
 		mbedtls_pk_free(&key);
@@ -1011,12 +1012,21 @@ void test_bad_cert()
 	CHECK(hu.stats().error.find("certificate") != std::string::npos);
 }
 
+void test_suites()
+{
+	// the library itself was built with our config: nothing but ChaCha20
+	int n = 0;
+	for (const int *s = mbedtls_ssl_list_ciphersuites(); *s != 0; s++, n++)
+		CHECK(std::strstr(mbedtls_ssl_get_ciphersuite_name(*s), "CHACHA20") != nullptr);
+	CHECK_EQ(n, 2);                      // ECDHE-RSA and ECDHE-ECDSA
+}
+
 // USB data lost below the session: it skips to the next record that
 // authenticates and goes on. When nothing does, it fails and passes
 // mbedTLS's fatal alert on. The next session on the same link drops the old
 // one's encrypted frames until its own handshake ends, and fails if that
 // takes too long.
-void test_decrypt_recovery(const std::string &crt, const std::string &key, bool chacha)
+void test_decrypt_recovery(const std::string &crt, const std::string &key)
 {
 	CHECK_EQ(aap::plausible_header(nullptr, 0), -1);
 	const u8 hdr_ok[] = {3, 0x0b, 0x2e, 0xc8, 0x17, 0x03, 0x03};
@@ -1072,7 +1082,6 @@ void test_decrypt_recovery(const std::string &crt, const std::string &key, bool 
 	}
 
 	aa::Config cfg;
-	cfg.tls_chacha_only = chacha;
 	// a running session with channel 3 open
 	auto up = [&](Phone &ph, aa::Session &hu) {
 		CHECK(ph.tls.init(crt, key));
@@ -1082,8 +1091,7 @@ void test_decrypt_recovery(const std::string &crt, const std::string &key, bool 
 		for (int i = 0; i < 10 && hu.phase() != aa::Phase::Running; i++)
 			ph.flush();
 		CHECK(hu.phase() == aa::Phase::Running);
-		if (chacha)
-			CHECK(hu.stats().suite.find("CHACHA20") != std::string::npos);
+		CHECK(hu.stats().suite.find("CHACHA20") != std::string::npos);
 		pb::Writer open;
 		open.si(1, -1).i(2, 3);
 		ph.msg(3, aap::kEncrypted | aap::kControl, 7, open.buf);
@@ -1321,7 +1329,7 @@ int main(int argc, char **argv)
 	test_host_acks(c, k);
 	test_navstatus();
 	test_bad_cert();
-	test_decrypt_recovery(c, k, true);
-	test_decrypt_recovery(c, k, false);
+	test_suites();
+	test_decrypt_recovery(c, k);
 	CHECK_DONE();
 }

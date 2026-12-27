@@ -13,7 +13,7 @@ file(GLOB MBEDTLS_SRC ${MBEDTLS}/library/*.c)
 list(FILTER MBEDTLS_SRC EXCLUDE REGEX ".*/net_sockets\\.c$")
 add_library(mbedtls_aa STATIC ${MBEDTLS_SRC})
 target_include_directories(mbedtls_aa PUBLIC ${ROOT}/src/common/mbedtls ${MBEDTLS}/include)
-target_compile_definitions(mbedtls_aa PUBLIC "MBEDTLS_CONFIG_FILE=\"mbedtls_config.h\"")
+target_compile_definitions(mbedtls_aa PUBLIC "MBEDTLS_CONFIG_FILE=\"mmi_mbedtls_config.h\"")
 target_compile_options(mbedtls_aa PRIVATE -O2)
 
 add_library(aa_jni SHARED

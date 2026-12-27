@@ -105,10 +105,6 @@ struct Config {
 	// The video Android Auto sends, also the touch screen's size: one of
 	// video_resolution()'s sizes (others fall back to 800x480).
 	unsigned    video_w = 800, video_h = 480;
-	// Offer only ChaCha20-Poly1305 for TLS: mbedTLS has no assembly for the
-	// SH-4A, and its AES-GCM in C (what phones pick otherwise) works on
-	// tables, ChaCha20 on 32-bit adds, xors and rotates.
-	bool        tls_chacha_only = false;
 	std::string display_name = "MMI 3G+";
 	// Offer a location sensor (SENSOR_LOCATION): the app feeds positions
 	// with Session::set_location().

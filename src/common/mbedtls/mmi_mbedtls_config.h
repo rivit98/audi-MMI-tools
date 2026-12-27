@@ -1,5 +1,5 @@
 /*
- * mbedtls_config.h - our build of mbedTLS 3.6 (third_party/, fetched by
+ * mmi_mbedtls_config.h - our build of mbedTLS 3.6 (third_party/, fetched by
  * make): a TLS 1.2 client in memory with a client certificate, as an
  * Android Auto head unit needs (android_auto: the phone is the TLS server,
  * the head unit authenticates with its certificate).
@@ -9,12 +9,19 @@
  * and tools): add -Isrc/common/mbedtls. The host build adds the server
  * side, which test_android_auto's fake phone uses.
  *
+ * Not named mbedtls_config.h: mbedTLS includes MBEDTLS_CONFIG_FILE from
+ * its own include/mbedtls/, so that name gets its default configuration
+ * (everything on) without a word. tls.cpp checks that this one was read.
+ *
  * Not here on purpose:
  *   - platform entropy: the unit has no /dev/random; tls.cpp adds its own
  *     source (MBEDTLS_NO_PLATFORM_ENTROPY)
  *   - time / dates: the phone's certificate is not verified (the phone does
  *     the verifying), and the unit's clock starts at 1970
  *   - sockets, files, threads, timing, PSA: the library only sees memory
+ *   - AES: ChaCha20-Poly1305 is the only cipher (no tables, only 32-bit
+ *     arithmetic; the SH-4A has no AES instructions), so also no GCM, CBC,
+ *     RSA key exchange (no ChaCha20 suite has it) or CTR-DRBG
  *   - assembly: there is none for SH-4, and the host build stays the same
  *     code as the car's
  */
@@ -31,13 +38,12 @@
 #define MBEDTLS_SSL_SRV_C              /* the tests' fake phone */
 #endif
 #define MBEDTLS_SSL_PROTO_TLS1_2
+#define MBEDTLS_SSL_ALL_ALERT_MESSAGES /* bad_record_mac: Tls::alert() */
 #define MBEDTLS_SSL_EXTENDED_MASTER_SECRET
-#define MBEDTLS_SSL_ENCRYPT_THEN_MAC
 #define MBEDTLS_SSL_MAX_FRAGMENT_LENGTH
 #define MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_RSA_ENABLED
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
-#define MBEDTLS_KEY_EXCHANGE_RSA_ENABLED
 
 /* certificates and keys (PEM in memory) */
 #define MBEDTLS_X509_USE_C
@@ -65,12 +71,9 @@
 
 /* symmetric */
 #define MBEDTLS_CIPHER_C
-#define MBEDTLS_AES_C
-#define MBEDTLS_GCM_C
 #define MBEDTLS_CHACHA20_C
 #define MBEDTLS_POLY1305_C
 #define MBEDTLS_CHACHAPOLY_C
-#define MBEDTLS_CIPHER_MODE_CBC
 
 /* hashes */
 #define MBEDTLS_MD_C
@@ -82,7 +85,7 @@
 
 /* random */
 #define MBEDTLS_ENTROPY_C
-#define MBEDTLS_CTR_DRBG_C
+#define MBEDTLS_HMAC_DRBG_C
 
 /* diagnostics: mbedtls_strerror() and the handshake trace (tls.cpp) */
 #define MBEDTLS_ERROR_C
