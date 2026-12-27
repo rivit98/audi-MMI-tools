@@ -11,6 +11,9 @@ hardware. The other apps are the probes that found out what the platform
 can do. How it works, how to write an app and every platform rule:
 [docs/native-apps.md](docs/native-apps.md).
 
+**Just want to use it?** Once you have the SD card files, no technical
+knowledge is needed: **[Using Android Auto on the MMI](docs/using-android-auto.md)**.
+
 ## Demo
 
 Android Auto from a stock phone on the car's own screen: Google Maps at
@@ -65,7 +68,8 @@ There is also a second way in, the phone relay
 ([audi_stream_receiver](src/audi_stream_receiver/README.md) + the phone app
 in [android/](android/)): the phone runs Android Auto itself and sends
 its picture to the MMI. It works too, with a slightly smaller, less smooth
-picture.
+picture. Which one to choose, and how to use each:
+[Using Android Auto on the MMI](docs/using-android-auto.md).
 
 ## Tested car and software
 
@@ -191,7 +195,8 @@ What is built but not yet confirmed is listed in each app's README.
 
 | Doc | For |
 |---|---|
-| [native-apps.md](docs/native-apps.md) | developer guide: toolchain, build, running, every subsystem. Start here |
+| [using-android-auto.md](docs/using-android-auto.md) | **user guide**, no technical knowledge needed: Android Auto directly or through the phone app, step by step |
+| [native-apps.md](docs/native-apps.md) | developer guide: toolchain, build, running, every subsystem. Developers start here |
 | [platform-notes.md](docs/platform-notes.md) | every confirmed platform fact, with its source |
 | [gpu-results.md](docs/gpu-results.md) | GL measurements, budgets, the freezes |
 | [cpp-apps.md](docs/cpp-apps.md) · [sdk/include-c++](sdk/include-c++/README.md) | C++ rules · how the C++ runtime is put together |
