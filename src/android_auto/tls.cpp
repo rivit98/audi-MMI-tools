@@ -1,4 +1,7 @@
 // tls.cpp - see tls.h.
+// The record counters (in_ctr, cur_out_ctr) are private fields; the
+// recovery after a lost record moves them (decrypt_lost, undo_alert).
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS
 #include "tls.h"
 #include "types.h"
 
@@ -121,10 +124,10 @@ struct Tls::Impl {
 	mbedtls_ctr_drbg_context drbg;
 	mbedtls_x509_crt         cert;
 	mbedtls_pk_context       key;
+	std::vector<int>         suites;
 
 	std::vector<u8>  in;       // from the phone, not yet read by mbedTLS
 	usize                in_off = 0;
-	std::vector<int>         suites;
 	std::vector<u8> *out = nullptr;   // where mbedTLS writes, during a call
 	bool                  done = false;
 
@@ -224,9 +227,6 @@ bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::str
 		set_error("ssl config", rc);
 		goto fail;
 	}
-	mbedtls_ssl_conf_authmode(&d_->conf, MBEDTLS_SSL_VERIFY_NONE);
-	mbedtls_ssl_conf_rng(&d_->conf, mbedtls_ctr_drbg_random, &d_->drbg);
-	mbedtls_ssl_conf_dbg(&d_->conf, debug_cb, nullptr);
 	if (chacha_only) {
 		d_->suites.clear();
 		const int *all = mbedtls_ssl_list_ciphersuites();
@@ -239,6 +239,9 @@ bool Tls::init(const std::string &cert_pem, const std::string &key_pem, std::str
 		if (d_->suites.size() > 1)
 			mbedtls_ssl_conf_ciphersuites(&d_->conf, d_->suites.data());
 	}
+	mbedtls_ssl_conf_authmode(&d_->conf, MBEDTLS_SSL_VERIFY_NONE);
+	mbedtls_ssl_conf_rng(&d_->conf, mbedtls_ctr_drbg_random, &d_->drbg);
+	mbedtls_ssl_conf_dbg(&d_->conf, debug_cb, nullptr);
 	mbedtls_ssl_conf_min_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	mbedtls_ssl_conf_max_tls_version(&d_->conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	rc = mbedtls_ssl_conf_own_cert(&d_->conf, &d_->cert, &d_->key);
@@ -278,6 +281,11 @@ bool Tls::done() const
 	return d_->done;
 }
 
+usize Tls::in_pending() const
+{
+	return d_->in.size() >= d_->in_off ? d_->in.size() - d_->in_off : 0;
+}
+
 std::string Tls::suite() const
 {
 	const char *s = mbedtls_ssl_get_ciphersuite(&d_->ssl);
@@ -305,8 +313,9 @@ bool Tls::encrypt(const u8 *p, usize n, std::vector<u8> &out)
 bool Tls::decrypt(const u8 *p, usize n, std::vector<u8> &out)
 {
 	d_->feed(p, n);
-	std::vector<u8> dummy;
-	d_->out = &dummy;                     // an alert we'd send: dropped
+	alert_.clear();
+	std::memcpy(out_ctr_, d_->ssl.cur_out_ctr, sizeof(out_ctr_));
+	d_->out = &alert_;                    // a fatal alert mbedTLS sends on a bad record
 	for (;;) {
 		usize at = out.size();
 		out.resize(at + kReadChunk);
@@ -322,6 +331,61 @@ bool Tls::decrypt(const u8 *p, usize n, std::vector<u8> &out)
 		set_error("decrypt", rc == 0 ? MBEDTLS_ERR_SSL_CONN_EOF : rc);
 		return false;
 	}
+}
+
+void Tls::undo_alert()
+{
+	if (alert_.empty())
+		return;
+	std::memcpy(d_->ssl.cur_out_ctr, out_ctr_, sizeof(out_ctr_));
+	alert_.clear();
+}
+
+namespace {
+
+void ctr_add(u8 *ctr, u64 k)
+{
+	for (int i = 7; i >= 0 && k != 0; i--) {
+		u64 v = (u64)ctr[i] + (k & 0xff);
+		ctr[i] = (u8)v;
+		k = (k >> 8) + (v >> 8);
+	}
+}
+
+} // namespace
+
+bool Tls::decrypt_lost(const u8 *p, usize n, std::vector<u8> &out, unsigned max_lost,
+                       unsigned *lost)
+{
+	// Exactly one application-data record, or a try would wait for more.
+	if (n < 5 + 16 || p[0] != 0x17 || p[1] != 0x03 || p[2] != 0x03 ||
+	    ((usize)p[3] << 8 | p[4]) != n - 5) {
+		set_error("decrypt after a lost record", MBEDTLS_ERR_SSL_INVALID_RECORD);
+		return false;
+	}
+	u8 *ctr = d_->ssl.in_ctr;
+	u8 base[8];
+	std::memcpy(base, ctr, sizeof(base));
+	// Whatever is left of the record that failed is of no use.
+	d_->in.clear();
+	d_->in_off = 0;
+	usize at = out.size();
+	for (unsigned k = 0; k <= max_lost; k++) {
+		std::memcpy(ctr, base, sizeof(base));
+		ctr_add(ctr, k);
+		out.resize(at);
+		if (decrypt(p, n, out)) {
+			*lost = k;
+			return true;
+		}
+		d_->in.clear();
+		d_->in_off = 0;
+		if (k < max_lost)
+			undo_alert();
+	}
+	std::memcpy(ctr, base, sizeof(base));
+	out.resize(at);
+	return false;
 }
 
 } // namespace aa

@@ -46,10 +46,29 @@ public:
 	// Appends the plaintext of whatever complete records p[0..n) finishes
 	// (a record may span calls) to out.
 	bool decrypt(const u8 *p, usize n, std::vector<u8> &out);
+	// After decrypt() failed: the records mbedTLS wrote for the peer (a
+	// fatal alert, bad_record_mac for a record that would not
+	// authenticate), encrypted with our side's keys; empty if none. It
+	// takes a sequence number, so nothing we encrypt after it would
+	// authenticate on the peer either.
+	const std::vector<u8> &alert() const { return alert_; }
+	// Forget that alert: our outgoing sequence number goes back to what it
+	// was before the failed decrypt(), so the peer still accepts what we
+	// send next. For a record lost on the way rather than an attack.
+	void undo_alert();
+	// After a record failed (bytes lost below us): decrypts the next
+	// record p[0..n), trying the incoming sequence number moved on by 0,
+	// 1, ... max_lost records (those lost with the failed one). On success
+	// *lost = the records skipped. On failure the counter stays where it
+	// was and alert() holds the alert of the last try.
+	bool decrypt_lost(const u8 *p, usize n, std::vector<u8> &out, unsigned max_lost,
+	                  unsigned *lost);
 
 	// The last mbedTLS error as text, and the negotiated suite.
 	const std::string &error() const { return error_; }
 	std::string suite() const;
+	// Unconsumed ciphertext bytes buffered waiting for a complete record.
+	usize in_pending() const;
 
 	// mbedTLS's own trace (handshake steps) at this level to log_msg: 0
 	// off, 1 errors, 2 state changes, 3+ verbose.
@@ -59,6 +78,8 @@ private:
 	struct Impl;
 	std::unique_ptr<Impl> d_;
 	std::string           error_;
+	std::vector<u8>       alert_;
+	u8                    out_ctr_[8] = {};   // cur_out_ctr before the last decrypt()
 
 	void set_error(const char *what, int rc);
 };

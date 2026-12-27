@@ -89,11 +89,36 @@ Before the video, and after it, the MMI shows a status page.
   start. Built, not yet on the car.
 - **USB:** the AOA host from audi_stream_receiver ([common/aoa_host.cpp](../common/aoa_host.cpp)),
   announcing itself as `Android` / `Android Auto`, so the phone starts Android Auto itself.
+  The handshake starts as soon as the media launcher is done with the phone
+  ([docs/usb-stack.md](../../docs/usb-stack.md)). When a session fails on a
+  link that is still open, the app closes it and opens the link again: after
+  500 ms, doubling to 30 s while no session gets any video, and at least
+  2.5 s if the phone was sent a TLS alert.
 - **Frames** ([frame.h](frame.h)) and **session** ([session.cpp](session.cpp)):
   version 1.1 → TLS 1.2 → service discovery → channels (input, sensors,
   800×480 H.264 video, the system sound sink) → video focus → acks and pings.
   Protobufs written by hand ([common/pb.h](../common/pb.h)) after aasdk's `.proto` files.
-- **TLS** ([tls.cpp](tls.cpp)): mbedTLS client with aasdk's certificate.
+- **Lost USB data:** the USB host side can lose whole 512-byte packets of a
+  bulk IN transfer when the unit is at 100 % CPU [confirmed: car logs of a
+  fork of this app]. The session goes on instead of ending:
+  - It starts when a record fails to authenticate, a frame header makes no
+    sense, or a frame isn't complete within 500 ms.
+  - mbedTLS's alert is undone, and the decoder looks for the next encrypted
+    frame from the byte after the bad frame's first.
+  - That frame is decrypted with the incoming sequence number moved on by
+    0–16 records.
+  - The video ack the phone waits for is sent and an IDR asked for: with at
+    most one unacked frame, the phone would otherwise wait for ever.
+  - After 6 frames that fail, or 3 s, the session fails and the link is
+    opened again.
+  - Encrypted frames that come before the TLS handshake ends are left over
+    from the phone's previous session. They are dropped for up to 8 s.
+  - Log: `aa: TLS decrypt fail`, `aa: back in step after lost USB data`;
+    `session: closed` counts the recoveries.
+- **TLS** ([tls.cpp](tls.cpp)): mbedTLS client with aasdk's certificate. Only
+  ChaCha20-Poly1305 is offered: it needs no tables and only 32-bit adds,
+  xors and rotates, so it should cost this CPU less than AES-GCM in plain C
+  [inferred: not measured].
   CTR-DRBG is seeded straight from `/dev/urandom` + cycle-counter jitter
   (the unit has no `/dev/random`; `mbedtls_entropy_func` fails with
   `-0x003c`). [utctime-offset.patch](../common/mbedtls/utctime-offset.patch)
@@ -126,6 +151,12 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
+- ChaCha20-Poly1305 only: that the phone accepts it, and what it saves
+  (`cpu:` lines; `tls=all` for comparison).
+- Recovery from lost USB data, and opening the link again after a failed
+  session.
+- The AOA handshake right after the media launcher instead of 4 s after
+  the insertion.
 - Acks held at one frame (33 ms) ahead of the 29.97 fps clock instead of
   100 ms: the phone paced to the DSP's 29.97, so no catch-ups (no blinks)
   after a stream's start. The 29.97 fps timing alone left them

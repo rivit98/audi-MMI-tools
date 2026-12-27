@@ -50,11 +50,62 @@ struct Frame {
 	u32       total;       // FIRST-only frames, else 0
 	const u8 *payload;
 	usize         size;
+	// The bytes already received after this frame (the next frame's
+	// header, if the stream is in step): for diagnostics only.
+	const u8 *after = nullptr;
+	usize     after_n = 0;
 };
 
 inline usize header_size(u8 flags)
 {
 	return (flags & kBulk) == kFirst ? 8 : 4;
+}
+
+// Whether p[0..n) starts like a frame from the phone: a channel below 16,
+// no flag bits above kEncrypted, a size within kMaxFramePayload and, for
+// an encrypted frame with its first payload bytes at hand, a TLS 1.2
+// application-data record header (17 03 03). 1 = plausible, 0 = not,
+// -1 = fewer than 4 bytes to judge by. For diagnostics after a decrypt
+// failure: a plausible next frame means the failed one was damaged in
+// place; an implausible one means bytes went missing and the stream
+// slipped.
+inline int plausible_header(const u8 *p, usize n)
+{
+	if (p == nullptr || n < 4)
+		return -1;
+	if (p[0] >= 16 || (p[1] & 0xf0) != 0)
+		return 0;
+	usize size = (usize)p[2] << 8 | p[3];
+	if (size == 0 || size > kMaxFramePayload)
+		return 0;
+	usize hs = header_size(p[1]);
+	if ((p[1] & kEncrypted) && n >= hs + 3 &&
+	    !(p[hs] == 0x17 && p[hs + 1] == 0x03 && p[hs + 2] == 0x03))
+		return 0;
+	return 1;
+}
+
+// Whether p[0..n) starts a frame the phone sends after the TLS handshake:
+// plausible_header() and also encrypted, holding exactly one TLS 1.2
+// application-data record (its length = the frame's size - 5). Ciphertext
+// matches this by chance about once in 2^40 positions, so it is what the
+// decoder looks for to get back in step after bytes went missing.
+// 1 = yes, 0 = no, -1 = too few bytes to judge.
+inline int encrypted_frame_start(const u8 *p, usize n)
+{
+	if (n < 4)
+		return -1;
+	if (p[0] >= 16 || (p[1] & 0xf0) != 0 || !(p[1] & kEncrypted))
+		return 0;
+	usize size = (usize)p[2] << 8 | p[3];
+	if (size < 5 + 16 || size > kMaxFramePayload)
+		return 0;
+	usize hs = header_size(p[1]);
+	if (n < hs + 5)
+		return -1;
+	const u8 *r = p + hs;
+	return r[0] == 0x17 && r[1] == 0x03 && r[2] == 0x03 &&
+	       ((usize)r[3] << 8 | r[4]) == size - 5 ? 1 : 0;
 }
 
 // One frame: header + payload into out (appended).
@@ -82,6 +133,10 @@ public:
 	// Calls on_frame(const Frame &) for every complete frame in the bytes
 	// so far. Bad: a frame larger than kMaxFramePayload (the stream is out
 	// of step; the session drops the link).
+	//
+	// With set_resync_on_bad(true) a frame too large means bytes went
+	// missing: instead of Bad, the decoder looks for the next encrypted
+	// frame (resync) and take_slip() says so once.
 	template <class F>
 	Result feed(const u8 *p, usize n, F &&on_frame)
 	{
@@ -89,6 +144,8 @@ public:
 		usize off = 0;
 		Result r = Result::Ok;
 		for (;;) {
+			if (scanning_ && !scan(off))
+				break;
 			usize avail = buf_.size() - off;
 			if (avail < 4)
 				break;
@@ -96,6 +153,13 @@ public:
 			usize hs = header_size(h[1]);
 			usize size = (usize)h[2] << 8 | h[3];
 			if (size > kMaxFramePayload) {
+				if (resync_on_bad_) {
+					slipped_ = true;
+					scanning_ = true;
+					off++;
+					skipped_++;
+					continue;
+				}
 				r = Result::Bad;
 				off = buf_.size();
 				break;
@@ -109,17 +173,83 @@ public:
 			                    (u32)h[6] << 8 | h[7] : 0;
 			f.payload = h + hs;
 			f.size = size;
+			f.after = h + hs + size;
+			f.after_n = avail - hs - size;
+			resync_req_ = false;
 			on_frame(f);
+			if (resync_req_) {
+				// The frame was not what its header said: the next one
+				// may start inside it.
+				resync_req_ = false;
+				scanning_ = true;
+				off++;
+				skipped_++;
+				continue;
+			}
 			off += hs + size;
 		}
 		buf_.erase(buf_.begin(), buf_.begin() + (isize)off);
 		return r;
 	}
-	void reset() { buf_.clear(); }
+	// From on_frame: this frame is damaged (it did not decrypt). The
+	// decoder looks for the next encrypted frame from the byte after its
+	// first, not after its end.
+	void resync() { resync_req_ = true; }
+	void set_resync_on_bad(bool on) { resync_on_bad_ = on; }
+	// Outside feed(): the frame at the front never completed (its end was
+	// lost and the phone waits for our ack). Look for the next encrypted
+	// frame inside what is there, on the next feed() (an empty one too).
+	void skip_partial()
+	{
+		if (buf_.empty() || scanning_)
+			return;
+		buf_.erase(buf_.begin());
+		skipped_++;
+		scanning_ = true;
+	}
+	// True once after a frame too large made the decoder resync.
+	bool take_slip()
+	{
+		bool s = slipped_;
+		slipped_ = false;
+		return s;
+	}
+	bool scanning() const { return scanning_; }
+	// Bytes thrown away looking for a frame start, in all.
+	u64 skipped() const { return skipped_; }
+	void reset()
+	{
+		buf_.clear();
+		scanning_ = resync_req_ = slipped_ = false;
+	}
 	usize pending() const { return buf_.size(); }
 
 private:
+	// Moves off to the next encrypted frame start. False: none yet (off
+	// stays where one may start once more bytes come).
+	bool scan(usize &off)
+	{
+		usize start = off;
+		for (; off < buf_.size(); off++) {
+			int m = encrypted_frame_start(buf_.data() + off, buf_.size() - off);
+			if (m == 1) {
+				skipped_ += off - start;
+				scanning_ = false;
+				return true;
+			}
+			if (m < 0)
+				break;
+		}
+		skipped_ += off - start;
+		return false;
+	}
+
 	std::vector<u8> buf_;
+	bool            scanning_ = false;
+	bool            resync_req_ = false;
+	bool            resync_on_bad_ = false;
+	bool            slipped_ = false;
+	u64             skipped_ = 0;
 };
 
 // Reassembles the frames of each channel into messages (after decryption).

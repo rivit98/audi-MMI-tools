@@ -89,6 +89,8 @@ constexpr unsigned kCpuWindowMs = 10000;
 constexpr unsigned kCpuWarnPct = 50;
 constexpr unsigned kStatsEveryMs = 10000;
 constexpr unsigned kSessionTickMs = 50;
+constexpr unsigned kRetryMs = 500, kRetryMaxMs = 30000;   // a failed session: the link opened again after
+constexpr unsigned kAlertWaitMs = 2500;     // ... at least this, if the phone got a TLS alert
 constexpr usize   kRxQueueMax = 8u << 20;   // bytes waiting for the session thread
 constexpr unsigned kNightCheckMs = 10000;   // day / night worked out this often
 constexpr unsigned kHeldAckMs = 5;          // a video ack held by the stream: checked this often
@@ -238,7 +240,7 @@ public:
 			std::lock_guard<std::mutex> lock(lock_);
 			if (rx_bytes_ + n > kRxQueueMax) {
 				if (!rx_overflow_)
-					log_msg("session: rx queue over %zu bytes, dropping (session will fail)", kRxQueueMax);
+					log_msg("session: rx queue over %zu bytes, dropping", kRxQueueMax);
 				rx_overflow_ = true;
 				return;
 			}
@@ -304,10 +306,11 @@ private:
 			return;
 		const aa::Stats &s = session_->stats();
 		log_msg("session: closed (%s) in phase %s: %llu video frames, %llu KB video, "
-		        "%llu KB audio, %u pings sent / %u answered", why, aa::phase_name(session_->phase()),
+		        "%llu KB audio, %u pings sent / %u answered, %u recoveries from lost USB data "
+		        "(%u records)", why, aa::phase_name(session_->phase()),
 		        (unsigned long long)s.video_frames, (unsigned long long)(s.video_bytes >> 10),
 		        (unsigned long long)((s.audio_bytes[0] + s.audio_bytes[1] + s.audio_bytes[2]) >> 10),
-		        s.pings_sent, s.pongs);
+		        s.pings_sent, s.pongs, (unsigned)s.recoveries, (unsigned)s.records_lost);
 		u64 frames = s.video_frames;
 		std::string error = s.error;
 		session_.reset();
@@ -322,6 +325,25 @@ private:
 			              error.c_str());
 			st.last_end = end;
 		});
+	}
+
+	// The session failed on a link that is still open: close it and open the
+	// link again, later after each failure in a row that got no video. A
+	// phone told of the failure (TLS alert) first gets time to drop the link
+	// itself: reopened at once, it goes on sending the old session's records.
+	void retry_failed()
+	{
+		std::string why = session_->stats().error;
+		bool told = session_->alert_sent();
+		failures_ = session_->stats().video_frames > 0 ? 0 : failures_ + 1;
+		unsigned wait = std::min(kRetryMaxMs, kRetryMs << std::min(failures_, 6u));
+		if (told)
+			wait = std::max(wait, kAlertWaitMs);
+		close_session(why.c_str());
+		log_msg("session: opening the link again in %u ms", wait);
+		reconnect_at_ = log_ms() + wait;
+		if (reconnect_at_ == 0)
+			reconnect_at_ = 1;
 	}
 
 	void report(unsigned now)
@@ -473,6 +495,12 @@ private:
 				events.swap(events_);
 				rx_bytes_ = 0;
 			}
+			if (!events.empty())
+				reconnect_at_ = 0;       // the link opened or went by itself
+			if (reconnect_at_ != 0 && (int)(log_ms() - reconnect_at_) >= 0) {
+				reconnect_at_ = 0;
+				aoa_host::reconnect("session failed");
+			}
 			// open before its data (the phone says nothing before our
 			// VERSION_REQUEST, so data never comes first), close after it
 			for (Ev e : events)
@@ -497,6 +525,8 @@ private:
 				while (session_->video_unacked() > 0 && native::may_ack())
 					session_->ack_video();
 				report(log_ms());
+				if (session_->phase() == aa::Phase::Failed)
+					retry_failed();
 			}
 		}
 		if (session_)
@@ -518,6 +548,8 @@ private:
 
 	// session thread only
 	std::unique_ptr<aa::Session> session_;
+	unsigned reconnect_at_ = 0;        // log_ms() to open the link again, 0: no
+	unsigned failures_ = 0;            // sessions in a row that failed before any video
 	unsigned last_report_ = 0, last_log_ = 0;
 	u64 last_frames_ = 0, last_bytes_ = 0, last_held_ = 0, last_wait_sum_ = 0;
 	u64 log_held_ = 0, log_frames_ = 0, log_wait_sum_ = 0;
@@ -782,6 +814,8 @@ bool parse_args(int argc, char *argv[], Options &o)
 			o.cfg.location = a[4] != '0';
 		else if (std::strncmp(a, "nav=", 4) == 0)
 			o.cfg.nav_status = a[4] != '0';
+		else if (std::strcmp(a, "tls=chacha") == 0 || std::strcmp(a, "tls=all") == 0)
+			o.cfg.tls_chacha_only = a[4] == 'c';
 		else if (std::strncmp(a, "frame_kb=", 9) == 0 && std::atoi(a + 9) >= 32 && std::atoi(a + 9) <= 512)
 			o.video.frame_kb = (u32)std::atoi(a + 9);
 		else
@@ -814,8 +848,6 @@ static void teardown(bool hard)
 			screen_no_show_on_close();
 		screen_close();
 	}
-		else if (std::strcmp(a, "tls=chacha") == 0 || std::strcmp(a, "tls=all") == 0)
-			o.cfg.tls_chacha_only = a[4] == 'c';
 	camera::stop();
 	cargps::stop();
 	cpumon_stop();
@@ -826,6 +858,7 @@ int main(int argc, char *argv[])
 	char path[256];
 	Options opt;
 	opt.cfg.video_fps = 0;                // video=off: ack at once (25 made the phone queue)
+	opt.cfg.tls_chacha_only = true;
 
 	if (argc < 2 || !parse_args(argc, argv, opt)) {
 		std::fprintf(stderr, "usage: %s <sd_path> [audio=0|1|all] [video=800|off] [rect=full|inset|auto|whole] "
@@ -859,7 +892,6 @@ int main(int argc, char *argv[])
 	aa::Tls::set_debug(1);            // mbedTLS errors into the log
 
 	camera::start();                  // before the video: its switch videos wait for the camera
-	opt.cfg.tls_chacha_only = true;
 	if (opt.cfg.location || opt.night == Night::Auto)
 		cargps::start();                  // positions, and the time for the night mode
 	opt.video.sd_path = sd_path;

@@ -97,6 +97,22 @@ const std::vector<i32> kKeycodes = {
 constexpr unsigned kPongWarnMs = 10000;
 constexpr unsigned kNavPositionLogMs = 5000;   // turn-by-turn position: at most one line per 5 s
 
+// Encrypted frames before our TLS handshake ended come from the phone's
+// previous session on the same accessory link (it kept sending after ours
+// failed). They are dropped; the handshake gets this long from the first
+// of them before the session fails.
+constexpr unsigned kStaleWaitMs = 8000;
+// After a record would not authenticate (USB packets lost below us): how
+// many records the next good one may be past it, how many frames may
+// fail to decrypt before we give up, and for how long.
+constexpr unsigned kMaxLostRecords = 16;
+constexpr unsigned kRecoverTries = 6;
+constexpr unsigned kRecoverMs = 3000;
+// A frame begun and not complete after this long has lost its end: the
+// phone waits for the ack of a video frame we never got whole, so nothing
+// comes to fill it. A frame takes a few ms on the bus.
+constexpr unsigned kPartialMs = 500;
+
 u16 be16(const u8 *p)
 {
 	return (u16)(p[0] << 8 | p[1]);
@@ -352,12 +368,70 @@ void Session::rx(const u8 *p, usize n)
 	if (phase_ == Phase::Failed || phase_ == Phase::Idle)
 		return;
 	stats_.rx_bytes += n;
+	rx_ring_n_[rx_ring_pos_] = (u32)n;
+	rx_ring_ms_[rx_ring_pos_] = host_.now_ms();
+	rx_ring_pos_ = (rx_ring_pos_ + 1) % kRxRing;
+	feed(p, n);
+}
+
+void Session::feed(const u8 *p, usize n)
+{
+	u64 frames = stats_.rx_frames;
 	auto r = decoder_.feed(p, n, [this](const aap::Frame &f) {
 		if (phase_ != Phase::Failed)
 			on_frame(f);
 	});
-	if (r == aap::Decoder::Result::Bad)
+	if (phase_ == Phase::Failed)
+		return;
+	if (r == aap::Decoder::Result::Bad) {
 		fail("framing: a frame larger than the protocol allows (stream out of step)");
+		return;
+	}
+	if (decoder_.take_slip() && !recovering_) {
+		log_msg("aa: a frame header out of step (bytes lost below us), looking for the next frame");
+		begin_recovery();
+	}
+	if (decoder_.pending() == 0) {
+		partial_ = false;
+	} else if (!partial_ || stats_.rx_frames != frames) {
+		partial_ = true;
+		partial_since_ = host_.now_ms();
+	}
+}
+
+void Session::log_decrypt_fail(const aap::Frame &f)
+{
+	char hx[64], nx[40], ring[160];
+	usize hp = 0, np = 0, rp = 0;
+	usize show = f.size < 16 ? f.size : 16;
+	for (usize i = 0; i < show && hp + 3 < sizeof(hx); i++)
+		hp += (usize)std::snprintf(hx + hp, sizeof(hx) - hp, "%s%02x", i ? " " : "",
+		                           (unsigned)f.payload[i]);
+	hx[hp] = 0;
+	usize nshow = f.after_n < 8 ? f.after_n : 8;
+	for (usize i = 0; i < nshow && np + 3 < sizeof(nx); i++)
+		np += (usize)std::snprintf(nx + np, sizeof(nx) - np, "%s%02x", i ? " " : "",
+		                           (unsigned)f.after[i]);
+	nx[np] = 0;
+	// oldest first: size@ms-before-now
+	unsigned now = host_.now_ms();
+	for (unsigned k = 0; k < kRxRing && rp + 16 < sizeof(ring); k++) {
+		unsigned i = (rx_ring_pos_ + k) % kRxRing;
+		if (rx_ring_n_[i] == 0)
+			continue;
+		rp += (usize)std::snprintf(ring + rp, sizeof(ring) - rp, "%s%u@-%u",
+		                           rp ? " " : "", (unsigned)rx_ring_n_[i], now - rx_ring_ms_[i]);
+	}
+	ring[rp] = 0;
+	int next = aap::plausible_header(f.after, f.after_n);
+	log_msg("aa: TLS decrypt fail ch=%u flags=0x%02x size=%zu total=%u rx_frames=%llu "
+	        "in_pending=%zu head=[%s]: %s",
+	        (unsigned)f.channel, (unsigned)f.flags, f.size, (unsigned)f.total,
+	        (unsigned long long)stats_.rx_frames, tls_.in_pending(), hx, tls_.error().c_str());
+	log_msg("aa:   next %zu byte(s) [%s]: %s; last reads (bytes@ms ago) %s", f.after_n, nx,
+	        next < 0 ? "too few to judge" : next ? "a plausible frame header (damaged in place)"
+	                                             : "no frame header (bytes lost, stream slipped)",
+	        ring);
 }
 
 void Session::on_frame(const aap::Frame &f)
@@ -367,12 +441,42 @@ void Session::on_frame(const aap::Frame &f)
 	usize n = f.size;
 	if (f.flags & aap::kEncrypted) {
 		if (!tls_.done()) {
-			fail("an encrypted frame before the TLS handshake ended");
+			if (stale_frames_ == 0) {
+				stale_since_ = host_.now_ms();
+				log_msg("aa: encrypted frame (ch %u, %zu bytes) before our TLS handshake ended: "
+				        "left over from the phone's previous session, dropping such frames for "
+				        "up to %u ms", (unsigned)f.channel, f.size, kStaleWaitMs);
+			}
+			stale_frames_++;
+			stale_bytes_ += f.size;
 			return;
 		}
 		plain_.clear();
-		if (!tls_.decrypt(f.payload, f.size, plain_)) {
-			fail(tls_.error());
+		if (decoder_.take_slip() && !recovering_) {
+			log_msg("aa: a frame header out of step (bytes lost below us), looking for the "
+			        "next frame");
+			begin_recovery();
+		}
+		if (recovering_) {
+			unsigned lost = 0;
+			if (!tls_.decrypt_lost(f.payload, f.size, plain_, kMaxLostRecords, &lost)) {
+				if (++recover_tries_ >= kRecoverTries) {
+					give_up_recovery("no record authenticated after the loss");
+					return;
+				}
+				tls_.undo_alert();
+				decoder_.resync();
+				return;
+			}
+			end_recovery(lost);
+		} else if (!tls_.decrypt(f.payload, f.size, plain_)) {
+			log_decrypt_fail(f);
+			// Bytes lost below us (the USB host controller drops whole
+			// packets under load): skip the record and get back in step
+			// instead of ending the session.
+			tls_.undo_alert();
+			begin_recovery();
+			decoder_.resync();
 			return;
 		}
 		plain = plain_.data();
@@ -389,6 +493,63 @@ void Session::on_frame(const aap::Frame &f)
 		on_message(f.channel, f.flags, assembler_.message(f.channel));
 		return;
 	}
+}
+
+void Session::begin_recovery()
+{
+	recovering_ = true;
+	recover_t0_ = host_.now_ms();
+	recover_tries_ = 0;
+	recover_skipped0_ = decoder_.skipped();
+	// The lost record may be any channel's fragment.
+	assembler_.reset();
+	// Get the phone sending again. It keeps one video frame unacked at most
+	// (max_unacked 1): if the lost record was video, its ack never comes and
+	// the video stops. With a frame here still to be acked it can't have
+	// been. An ack too many only lets the phone send one frame early.
+	if (stats_.video_started && media_session_[kChVideo] >= 0 && host_unacked_ == 0 && acks_due_ == 0)
+		ack_media(kChVideo);
+	// The decoder lacks what was lost until an IDR; and with a still
+	// picture this is what makes the phone send a frame at all.
+	request_idr();
+}
+
+void Session::end_recovery(unsigned lost)
+{
+	recovering_ = false;
+	stats_.recoveries++;
+	stats_.records_lost += lost;
+	log_msg("aa: back in step after lost USB data in %u ms: %u record(s) skipped (the bad one "
+	        "included), %llu byte(s) thrown away, %u frame(s) failed on the way; "
+	        "%u recoveries this session", host_.now_ms() - recover_t0_, lost,
+	        (unsigned long long)(decoder_.skipped() - recover_skipped0_), recover_tries_,
+	        stats_.recoveries);
+	// More was lost after begin_recovery()'s IDR request, maybe that IDR.
+	if (recover_tries_ > 0)
+		request_idr();
+}
+
+void Session::give_up_recovery(const char *why)
+{
+	recovering_ = false;
+	// Pass mbedTLS's fatal alert on (one encrypted control frame): it may
+	// make the phone drop the link sooner.
+	const std::vector<u8> &alert = tls_.alert();
+	if (!alert.empty()) {
+		std::vector<u8> out;
+		aap::put_frame(out, kChControl, aap::kEncrypted | aap::kFirst | aap::kLast, 0,
+		               alert.data(), alert.size());
+		stats_.tx_bytes += out.size();
+		host_.send(out.data(), out.size());
+		alert_sent_ = true;
+		log_msg("aa: TLS alert (%zu bytes) sent to the phone", alert.size());
+	}
+	char buf[200];
+	std::snprintf(buf, sizeof(buf), "lost USB data: %s (%u frame(s) tried, %llu byte(s) thrown "
+	              "away, %u ms); %s", why, recover_tries_,
+	              (unsigned long long)(decoder_.skipped() - recover_skipped0_),
+	              host_.now_ms() - recover_t0_, tls_.error().c_str());
+	fail(buf);
 }
 
 void Session::on_message(u8 ch, u8 flags, const std::vector<u8> &m)
@@ -533,6 +694,12 @@ void Session::on_handshake(const u8 *p, usize n)
 		stats_.handshake_ms = host_.now_ms() - handshake_t0_;
 		stats_.suite = tls_.suite();
 		log_msg("aa: TLS up in %u ms: %s", stats_.handshake_ms, stats_.suite.c_str());
+		if (stale_frames_ > 0)
+			log_msg("aa:   %u stale frame(s), %zu bytes, from the phone's previous session dropped",
+			        stale_frames_, stale_bytes_);
+		// From here on every phone frame is encrypted: a frame header
+		// that makes no sense means lost bytes, and the decoder resyncs.
+		decoder_.set_resync_on_bad(true);
 		pb::Writer w;
 		w.i(1, 0);                                       // STATUS_SUCCESS
 		send_msg(kChControl, 0, kAuthComplete, w.buf);
@@ -874,6 +1041,26 @@ void Session::touch(Touch action, unsigned index, const Pointer *p, usize n)
 
 void Session::tick()
 {
+	unsigned t = host_.now_ms();
+	if (recovering_ && phase_ != Phase::Failed && t - recover_t0_ >= kRecoverMs) {
+		give_up_recovery("no frame authenticated in time");
+		return;
+	}
+	if (stale_frames_ > 0 && !tls_.done() && phase_ != Phase::Failed &&
+	    t - stale_since_ >= kStaleWaitMs) {
+		char why[120];
+		std::snprintf(why, sizeof(why), "the phone kept its previous session (%u stale frames, "
+		              "%zu bytes in %u ms)", stale_frames_, stale_bytes_, kStaleWaitMs);
+		fail(why);
+		return;
+	}
+	if (phase_ == Phase::Running && partial_ && !recovering_ && t - partial_since_ >= kPartialMs) {
+		log_msg("aa: a frame still not whole after %u ms, %zu bytes of it here (its end lost below us)",
+		        t - partial_since_, decoder_.pending());
+		decoder_.skip_partial();
+		begin_recovery();
+		feed(nullptr, 0);                                // a whole frame may be in there
+	}
 	if (phase_ != Phase::Running)
 		return;
 	send_due_acks();
