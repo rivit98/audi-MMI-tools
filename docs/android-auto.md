@@ -166,9 +166,11 @@ Android Auto's stream needs on top of the phone app's:
   So the setup (with its 25 fps switch video, hw-vid-research.md §3.2)
   runs before any phone comes, the frames that arrive while the stream is
   being made are kept and go in first, and nothing is dropped for pacing.
-- **Flow control by acks.** A frame is acked only when the stream is no
-  more than one frame (33 ms) ahead of its 29.97 fps clock (`Config::video_ack_by_host`);
-  the phone sends the next one only after the ack (`max_unacked` 1).
+- **Flow control by acks.** The phone sends the next frame only after the
+  ack (`max_unacked` 1). A frame is acked only when io-media has fewer than
+  two whole frames unread (`Config::hold_behind_frames`, one hold 500 ms at
+  most) and the stream is no more than one frame (33 ms) ahead of its
+  29.97 fps clock (`Config::video_ack_by_host`).
 - **Asking for an IDR**, when a frame had to be dropped (too big, io-media
   fell behind, a new stream): video focus native, then projected again,
   both unsolicited (`Session::request_idr()`). The phone answers with a
@@ -223,12 +225,21 @@ Android Auto's stream needs on top of the phone app's:
     into each stream, then every 31–46 s; each one a blink on film]. What
     fills the DSP is how fast frames come, not their time stamps: the
     phone sends 30.003 fps [repo: 10,843 frames in 361.4 s of full-rate
-    windows, MMI clock], ~1.1 ms a second more than the DSP shows. The
-    acks held only beyond 100 ms ahead of the stream's clock, which is
-    past the DSP's slack, and each catch-up moves that clock to the
-    present [repo: acks held in 4 of ~160 windows; the first hold, 79 s
-    into a stream, in the same window as its first catch-up]. They now
-    hold at one frame (33 ms) ahead [repo: built, not yet on the car].
+    windows, MMI clock], ~1.1 ms a second more than the DSP shows. Holding
+    the acks by the stream's clock does not remove them either, at 100 ms
+    ahead or at 33 ms [repo: with 33 ms, 684 catch-ups in 131 min, median
+    8.6 s apart; half of them in 10 s windows with no ack held]: each
+    catch-up moves that clock to the present, so it sees no surplus.
+    How often they come varies more than the surplus explains [open].
+  - io-media does not stop at once before a catch-up. It has 0–1 whole
+    frames unread until ~2 s before, then 2, 3, 4 up to the limit of 5
+    [repo: ~700 samples; two or more unread is almost never seen
+    earlier]. So the acks are now also held on that backlog
+    (`live::Stream::hold_sender`): the phone slows down to io-media's pace,
+    nothing is dropped and no IDR is asked for. The gap fill adds nothing
+    meanwhile, as skip frames are frames to read too. At a stream's start,
+    where io-media reads ~1 s late, it holds the phone the same way
+    [host-tested, not yet on the car].
   - The stream starts again every ~7 min: 160 KB frames fill io-media's
     2 GiB in 13107 frames, and io-media's clock reaches that length first.
     The new stream's start costs a catch-up. A request too soon after the

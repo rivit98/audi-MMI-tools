@@ -59,6 +59,10 @@ constexpr unsigned kSizeInAfterMs = 2000;    // SIZE_IN this long after the grap
 constexpr unsigned kHoldEveryMs = 1000;
 constexpr unsigned kWindowMs = 10000;
 constexpr unsigned kEndMarginMs = 3000;      // restart this long before io-media's clock ends the stream
+// Acks are also held while io-media has this many whole frames unread: 0-1 is
+// normal, more comes only in the ~2 s before a catch-up, and each catch-up is
+// a black blink (the phone's requested IDR is a blank frame).
+constexpr unsigned kHoldBehindFrames = 2;
 constexpr unsigned kCatchUpFrames = 5;       // hwvideo.cpp's value
 constexpr u32 kRingBytes = 8u << 20;
 constexpr unsigned kLogRefusals = 5;
@@ -272,10 +276,11 @@ void end_stream(const char *why, bool keep)
 	live::Stats ls = h->stream().stats();
 	const PlayStats &ps = h->player().stats();
 	log_msg("video: stream ended (%s): %u frames in (%u IDR), %u skips, refused %u too big / %u "
-	        "waiting for an IDR / %u bad, %u catch-ups (%u frames), %u IDR asked again; io-media "
+	        "waiting for an IDR / %u bad, %u catch-ups (%u frames), %u IDR asked again, %u holds for "
+	        "io-media (%llu ms, %u timed out); io-media "
 	        "%u TIME events, position %.1f s, %u errors%s%s",
 	        why, ls.real, ls.idr, ls.skips, ls.too_big, ls.wait_idr, ls.bad, ls.catch_ups, ls.caught_up,
-	        ls.resyncs,
+	        ls.resyncs, ls.holds, (unsigned long long)ls.hold_ms, ls.hold_timeouts,
 	        ps.time_events, ps.max_pos_ms < 0 ? 0.0 : ps.max_pos_ms / 1000.0, ps.error_events,
 	        ps.error_events ? ": " : "", ps.first_error.c_str());
 }
@@ -325,6 +330,7 @@ bool start_stream(const std::vector<u8> &sps_nal, const std::vector<u8> &pps_nal
 	o.cfg.fill = true;
 	o.cfg.ring_frames = std::min<u32>(128, std::max<u32>(16, kRingBytes / o.cfg.sample_size));
 	o.cfg.catch_up_frames = std::min<u32>(kCatchUpFrames, o.cfg.ring_frames / 2);
+	o.cfg.hold_behind_frames = kHoldBehindFrames;
 	o.cfg.resync_ms = kResyncMs;
 	o.path = kPath;
 	o.graph = graph_name("live");
@@ -373,6 +379,8 @@ struct Window {
 	u32 real = 0, skips = 0, refused = 0, idr = 0, frames_in = 0;
 	u64 held_ms = 0;
 	u32 held_times = 0;
+	u32 holds = 0, hold_timeouts = 0, catch_ups = 0;   // the stream's own
+	i64 behind_max = 0;
 	std::vector<i64> lags;
 };
 
@@ -394,17 +402,18 @@ void log_window(HwStream &h, Window &w)
 		htimes = held_times;
 	}
 	std::sort(w.lags.begin(), w.lags.end());
-	i64 behind = ss.served_end <= h.stream().data_off() ? 0 :
-		((i64)h.stream().available() - (i64)ss.served_end) / (i64)h.stream().config().sample_size;
+	i64 behind = h.stream().unread(ss.served_end);
 	u32 real = ls.real - w.real;
 	log_msg("video: %.1f s: %u frames from the phone, %u in the stream (%.1f fps, %u IDR), %u skips, "
-	        "%u refused, biggest %u KB; acks held %u times, %llu ms; lag %lld/%lld/%lld ms; io-media "
-	        "%lld frames behind, position %.1f s",
+	        "%u refused, biggest %u KB; acks held %u times, %llu ms (%u for io-media, "
+	        "%u timed out); lag %lld/%lld/%lld ms; io-media %lld frames behind (max %lld), %u catch-ups, position %.1f s",
 	        ms / 1000.0, in - w.frames_in, real, real * 1000.0 / (ms ? ms : 1), ls.idr - w.idr,
 	        ls.skips - w.skips, ref - w.refused, (big + 1023) / 1024, htimes - w.held_times,
-	        (unsigned long long)(hms - w.held_ms), w.lags.empty() ? 0LL : (long long)w.lags.front(),
+	        (unsigned long long)(hms - w.held_ms), ls.holds - w.holds,
+	        ls.hold_timeouts - w.hold_timeouts, w.lags.empty() ? 0LL : (long long)w.lags.front(),
 	        w.lags.empty() ? 0LL : (long long)w.lags[w.lags.size() / 2],
 	        w.lags.empty() ? 0LL : (long long)w.lags.back(), (long long)behind,
+	        (long long)std::max(w.behind_max, behind), ls.catch_ups - w.catch_ups,
 	        h.player().stats().max_pos_ms < 0 ? 0.0 : h.player().stats().max_pos_ms / 1000.0);
 	w = Window();
 	w.t0 = log_ms();
@@ -415,6 +424,9 @@ void log_window(HwStream &h, Window &w)
 	w.frames_in = in;
 	w.held_ms = hms;
 	w.held_times = htimes;
+	w.holds = ls.holds;
+	w.hold_timeouts = ls.hold_timeouts;
+	w.catch_ups = ls.catch_ups;
 }
 
 void run()
@@ -583,7 +595,9 @@ void run()
 			last_hold = log_ms();
 			nat.hold();
 		}
-		h->stream().reader_at(h->server().stats().served_end);
+		u64 served = h->server().stats().served_end;
+		h->stream().reader_at(served);
+		w.behind_max = std::max(w.behind_max, h->stream().unread(served));
 		if (h->stream().sync_wanted()) {
 			u32 rs = h->stream().stats().resyncs;
 			idr_req.want(h->stream().catching_up() ? "io-media fell behind" :
@@ -721,7 +735,8 @@ bool may_ack()
 		const live::Stream &s = hw->stream();
 		i64 clock = (i64)log_ms() - (i64)s.start_ms();
 		i64 at = (i64)s.config().frame_ms(s.frames() - 1);
-		ok = at - clock <= (i64)kAheadMs;
+		ok = !hw->stream().hold_sender(hw->server().stats().served_end, log_ms()) &&
+		     at - clock <= (i64)kAheadMs;
 	}
 	unsigned now = log_ms();
 	if (!ok && held_since == 0) {

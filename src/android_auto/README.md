@@ -50,8 +50,9 @@ Before the video, and after it, the MMI shows a status page.
   stream goes on behind it, with `SIZE_IN` back at 720 and io-media's fit
   at auto for the camera; 1 s after it the picture is taken back
   (`camera::Takeover`), then 800 and the rectangle again. The switch
-  videos wait for the camera to go. A frame is acked only when the
-  stream is at most one frame (33 ms) ahead of its clock. When a frame had to be
+  videos wait for the camera to go. A frame is acked only when
+  io-media has fewer than two frames unread and the stream is at most one
+  frame (33 ms) ahead of its clock. When a frame had to be
   dropped, the phone is asked for an IDR (video focus native, then
   projected).
 - **Location:** the car's GPS fix (ndr's `AllGps` through
@@ -141,17 +142,17 @@ Before the video, and after it, the MMI shows a status page.
   session.
 - The AOA handshake right after the media launcher instead of 4 s after
   the insertion.
-- Acks held at one frame (33 ms) ahead of the 29.97 fps clock instead of
-  100 ms: the phone paced to the DSP's 29.97, so no catch-ups (no blinks)
-  after a stream's start. The 29.97 fps timing alone left them
-  (docs/android-auto.md §4.1).
+- Acks held while io-media has two or more frames unread, so the phone
+  slows down before a catch-up is needed: no blinks, and none at a stream's
+  start. Holding them by the stream's clock alone (100 ms or 33 ms ahead)
+  left the catch-ups (docs/android-auto.md §4.1).
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
   car yet; the card pull ends the log.
 
 **Doesn't work / open**
-- From ~80 s into each stream (~160 s when timed at 30.000), a catch-up
-  every ~30–45 s, each a ~0.5 s black blink. The phone sends 30.003 fps,
+- Catch-ups every ~9–45 s, from ~80 s into a stream or earlier, each a
+  ~0.5 s black blink. The phone sends 30.003 fps,
   the DSP shows 29.97. Each blink: the IDR request (video focus native, then projected) makes
   the phone restart its video, and its first IDR is a blank frame.
 - Started right after audi_stream_receiver in the same power cycle (card

@@ -47,6 +47,16 @@
 // big rare ones. On screen: a short freeze (the frames dropped), then the
 // present. Stats::last_catch_up says how each one went.
 //
+// Backlog hold (Config::hold_behind_frames, 0 = off): for a sender that
+// waits for an ack per frame. io-media's backlog grows over ~2 s before a
+// catch-up, so the owner asks hold_sender() before each ack and keeps it
+// while io-media has that many whole frames unread: the sender slows down to
+// io-media's pace, nothing is dropped and no IDR is needed. One hold lasts
+// hold_max_ms at most, then one frame goes (the catch-up stays as the way
+// out if io-media doesn't read on). fill() adds nothing while held or with
+// that many frames unread, and the frame clock goes on from the next frame:
+// skips are frames to read too. Needs reader_at() calls.
+//
 // Thread-safe: push() from the receiving thread, fill() and read() from the
 // server's.
 #ifndef COMMON_LIVE_STREAM_H
@@ -78,6 +88,9 @@ struct Config {
 	                                 // it, then wait for an IDR (0: never)
 	unsigned catch_up_frames = 0;    // io-media reads more frames behind the newest:
 	                                 // drop that many, then wait for an IDR (0: never)
+	unsigned hold_behind_frames = 0; // hold_sender(): io-media has this many whole
+	                                 // frames unread (0: never)
+	unsigned hold_max_ms = 500;      // one hold at most this long
 	u32 data_gap = 0;                // bytes between the header and frame 0
 	                                 // (csmp4::build_header; a test of high offsets)
 	unsigned resync_ms = 0;          // frames refused waiting for an IDR this long:
@@ -190,6 +203,9 @@ struct Stats {
 	CatchUp last_catch_up; // the newest finished one
 	u32 catch_ups_done = 0; // finished (the IDR came)
 	u32 resyncs = 0;       // IDR asked for again (Config::resync_ms)
+	u32 holds = 0;         // hold_sender() started holding
+	u32 hold_timeouts = 0; // of them, ended by hold_max_ms
+	u64 hold_ms = 0;       // finished holds, together
 };
 
 class Stream : public StreamSource {
@@ -213,6 +229,12 @@ public:
 	// offset): drives the catch-up. Any thread, e.g. the owner's poll.
 	void reader_at(u64 served_end);
 	bool catching_up() const;
+	// Before acking a frame to a sender that waits for it: true = not yet,
+	// io-media (read up to served_end, as in reader_at()) has too much
+	// unread. Ask again until false, then ack.
+	bool hold_sender(u64 served_end, u64 now_ms);
+	// Whole frames pushed that io-media hasn't read, at served_end.
+	i64 unread(u64 served_end) const;
 
 	// ---- serving ----
 	u64 data_off() const override { return data_off_; }
@@ -244,6 +266,9 @@ public:
 
 private:
 	void store(const std::vector<u8> &sample, u64 now_ms);
+	i64 unread_locked(u64 served_end) const;
+	void end_hold(u64 now_ms);
+	void clock_to_now(u64 now_ms, bool reading);
 
 	mutable std::mutex mu_;
 	Config cfg_;
@@ -268,6 +293,13 @@ private:
 	u32 drop_target_ = 0;      // frames to drop in this catch-up
 	u64 cu_t0_ms_ = 0;         // its first frame dropped
 	Stats::CatchUp cu_;        // this catch-up so far
+	bool holding_ = false;     // hold_sender() says wait, since hold_t0_ms_
+	u64 hold_t0_ms_ = 0;
+	bool hold_reading_ = false; // io-media had read frames when it started
+	bool held_ended_ = false;  // a hold ended at hold_end_ms_, its next frame not here yet
+	u64 hold_end_ms_ = 0;
+	bool clock_moved_ = false; // a hold moved the frame clock: TIME no longer gives the frame
+	u64 served_ = 0;           // io-media has read up to this byte (reader_at(), hold_sender())
 	i64 reading_ = -1;         // the frame io-media reads (reader_at()), -1 = unknown
 	f64 held_ = 9.0;           // frames io-media holds between reading and showing (smoothed)
 	unsigned prev_ref_frame_num_ = 0, last_poc_lsb_ = 0;

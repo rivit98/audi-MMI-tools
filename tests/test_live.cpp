@@ -997,6 +997,139 @@ void test_catch_up()
 	CHECK(small.frames >= 24 * 115 && small.frames <= 24 * 121);
 }
 
+// The backlog hold: Android Auto's side (30 fps, one frame in flight, the
+// next one only after the ack) against io-media reading slower than that.
+struct HoldRun {
+	live::Stats st;
+	u64 frames = 0;
+	i64 unread_max = 0;        // after the first 2 s
+};
+
+// io-media starts reading at start_ms and reads fps frames a second;
+// frozen_ms: it stops for that long at 10 s; the phone's screen is still
+// (nothing sent) from still_ms on.
+HoldRun run_hold(unsigned hold, f64 fps, unsigned secs, u64 start_ms = 0, u64 frozen_ms = 0,
+                 u64 still_ms = ~0ull)
+{
+	h264::Sps s;
+	h264::parse_sps(kSps.data(), kSps.size(), s);
+	live::Config c = cfg(8192, 0, true, 51);
+	c.fps = 30;
+	c.ntsc = true;
+	c.catch_up_frames = 5;
+	c.hold_behind_frames = hold;
+	live::Stream st;
+	CHECK_OK(st.configure(c));
+	HoldRun r;
+	f64 reader = 0;
+	bool unacked = false, want_idr = true;
+	unsigned k = 0;
+	u64 next_vsync = 0;
+	for (u64 t = 0; t <= secs * 1000ull; t += 5) {
+		u64 served = st.data_off() + (u64)(reader * c.sample_size);
+		if (t >= next_vsync) {
+			next_vsync += k % 3 == 2 ? 34 : 33;      // 30 fps
+			k++;
+			if (!unacked && t < still_ms) {
+				std::vector<u8> f = want_idr ? idr_au(s, kSps, kPps) : p_au(s, k % 16);
+				live::Push p = st.push(f.data(), f.size(), t);
+				if (p == live::Push::Ok)
+					want_idr = false;
+				unacked = true;
+			}
+		}
+		if (unacked && !st.hold_sender(served, t))
+			unacked = false;
+		st.fill(t);
+		bool frozen = t >= 10000 && t < 10000 + frozen_ms;
+		if (t >= start_ms && !frozen)
+			reader = std::min<f64>(reader + fps * 5 / 1000, (f64)st.frames());
+		if (t % 20 == 0)
+			st.reader_at(served);
+		if (st.sync_wanted())
+			want_idr = true;
+		if (t > 2000)
+			r.unread_max = std::max(r.unread_max, st.unread(served));
+	}
+	r.st = st.stats();
+	r.frames = st.frames();
+	return r;
+}
+
+void test_hold()
+{
+	// io-media at 28 fps: catch-ups without the hold, none with it, no
+	// frame dropped, no skips put in, and the phone at io-media's pace
+	HoldRun off = run_hold(0, 28, 60);
+	CHECK(off.st.catch_ups >= 10);
+	CHECK_EQ(off.st.holds, 0u);
+	HoldRun on = run_hold(2, 28, 60);
+	CHECK_EQ(on.st.catch_ups, 0u);
+	CHECK_EQ(on.st.wait_idr, 0u);
+	CHECK_EQ(on.st.skips, 0u);
+	CHECK_EQ(on.st.hold_timeouts, 0u);
+	CHECK(on.st.holds > 10);
+	CHECK(on.unread_max <= 2);
+	CHECK(on.frames >= 27 * 60 && on.frames <= 28 * 60 + 3);
+
+	// io-media keeps up: never held
+	HoldRun fast = run_hold(2, 33, 60);
+	CHECK_EQ(fast.st.holds, 0u);
+	CHECK_EQ(fast.st.catch_ups, 0u);
+
+	// a stream's start: io-media reads ~1 s after the first frames
+	HoldRun late0 = run_hold(0, 60, 10, 1000), late = run_hold(2, 60, 10, 1000);
+	CHECK(late0.st.catch_ups >= 1);
+	CHECK_EQ(late.st.catch_ups, 0u);
+	CHECK_EQ(late.st.skips, 0u);
+	CHECK(late.st.hold_timeouts >= 1 && late.st.hold_timeouts <= 2);
+
+	// it stops for 1 s, then for good: held, one frame per hold_max_ms, and
+	// the catch-up only when that is not enough
+	HoldRun gap = run_hold(2, 60, 30, 0, 1000);
+	CHECK_EQ(gap.st.catch_ups, 0u);
+	CHECK_EQ(gap.st.skips, 0u);
+	HoldRun dead = run_hold(2, 60, 30, 0, 20000);
+	CHECK(dead.st.catch_ups >= 1);
+
+	// a still screen right after a hold: the fill goes on
+	HoldRun still = run_hold(2, 28, 30, 0, 0, 15000);
+	CHECK_EQ(still.st.catch_ups, 0u);
+	CHECK(still.unread_max <= 2);
+	CHECK(still.st.skips > 14 * 26);             // io-media's pace
+	CHECK(still.frames >= 27 * 30);
+
+	// off its clock after a hold: the frame shown comes from the read position
+	h264::Sps s;
+	h264::parse_sps(kSps.data(), kSps.size(), s);
+	live::Config c = cfg(8192, 0, true, 64);
+	c.hold_behind_frames = 2;
+	live::Stream st;
+	CHECK_OK(st.configure(c));
+	for (unsigned k = 0; k < 20; k++) {
+		std::vector<u8> f = k == 0 ? idr_au(s, kSps, kPps) : p_au(s, k % 16);
+		CHECK(st.push(f.data(), f.size(), k * 40) == live::Push::Ok);
+	}
+	u64 at18 = st.data_off() + 18 * c.sample_size;
+	st.reader_at(at18);
+	bool from_reader = true;
+	st.shown_frame(400, &from_reader);
+	CHECK(!from_reader);
+	CHECK_EQ(st.unread(at18), 2);
+	CHECK_EQ(st.unread(at18 + 1), 1);            // whole frames only
+	CHECK_EQ(st.unread(0), 20);
+	CHECK(st.hold_sender(at18, 760));
+	CHECK_EQ(st.fill(1100), 0u);                 // nothing while held
+	CHECK(!st.hold_sender(at18 + c.sample_size, 1160));
+	CHECK_EQ(st.fill(1200), 0u);                 // the sender's next frame first
+	std::vector<u8> f = p_au(s, 4);
+	CHECK(st.push(f.data(), f.size(), 1210) == live::Push::Ok);
+	CHECK_EQ(st.start_ms(), 1210u - 20 * 40);    // due when it came
+	CHECK_EQ(st.stats().hold_ms, 400u);
+	st.shown_frame(400, &from_reader);
+	CHECK(from_reader);
+}
+
 // The sender never answers a sync (the request was lost): resync_ms asks
 // again every resync_ms while frames are refused waiting for the IDR, and
 // stops once one is in.
@@ -1581,6 +1714,7 @@ int main()
 	test_shed();
 	test_catch_up();
 	test_catch_up_burst();
+	test_hold();
 	test_resync();
 	test_idr_request();
 	test_data_gap();

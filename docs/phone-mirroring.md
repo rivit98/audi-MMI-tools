@@ -1346,5 +1346,7 @@ second against the DSP's 29.97, ~1.1 ms a second (one frame per ~30 s)
 [confirmed: 10,843 frames in 361.4 s of full-rate windows, MMI clock].
 At 29.97 the first catch-up comes after ~80 s, about three frames of
 surplus, earlier than at 30.000 [inferred: frames on time no longer get
-dropped late, they wait in the queue]. Only fewer frames help: holding
-the phone's acks at the stream's 29.97 clock (android-auto.md §4.1).
+dropped late, they wait in the queue]. Holding the
+phone's acks at the stream's 29.97 clock does not stop them either
+[confirmed]; android_auto now holds them on io-media's own backlog
+(android-auto.md §4.1).
