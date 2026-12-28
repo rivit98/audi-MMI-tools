@@ -63,6 +63,8 @@ for good: pull the SD card and the MMI is stock again.
   the car's own navigation.
   - [x] the turn, distance and road name reach the MMI from Google Maps.
   - [ ] shown on the cluster.
+- [ ] **Integrated with the stock MMI**, so no SD card is required. For now
+  everything runs from the card.
 
 How each part works, and what's still open: [android_auto](src/android_auto/README.md)
 and [docs/android-auto.md](docs/android-auto.md).
