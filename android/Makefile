@@ -41,7 +41,11 @@ AA_SOURCES := ../third_party/mbedtls-3.6.7/.done ../third_party/aasdk-cert/.done
 .PHONY: all image test install shell clean distclean aa-sources
 all: $(APK)
 
-# Rebuilt when the Dockerfile changes (docker's own cache makes it cheap).
+# Rebuilt when the Dockerfile changes (docker's own cache makes it cheap), or
+# when docker no longer has the image (docker system prune) despite the stamp.
+ifeq ($(shell docker image inspect -f ok $(IMAGE) 2>/dev/null),)
+.PHONY: .cache/image.stamp
+endif
 .cache/image.stamp: docker/Dockerfile
 	docker build -t $(IMAGE) docker
 	mkdir -p .cache && touch $@

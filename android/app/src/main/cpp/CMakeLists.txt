@@ -18,6 +18,7 @@ target_compile_options(mbedtls_aa PRIVATE -O2)
 
 add_library(aa_jni SHARED
     aa_jni.cpp
+    ${ROOT}/src/android_auto/navstatus.cpp
     ${ROOT}/src/android_auto/session.cpp
     ${ROOT}/src/android_auto/tls.cpp
     ${ROOT}/src/common/log.c)
