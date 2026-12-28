@@ -56,6 +56,9 @@ for good: pull the SD card and the MMI is stock again.
   microphone.
 - [ ] **Control with the car's knob and buttons**, so you don't have to
   reach for the phone.
+  - [ ] the keys go to Android Auto only: the MMI hidden behind it doesn't
+    react to them.
+  - [ ] a key combination that goes back to the stock MMI.
 - [ ] **Next turn on the instrument cluster**, between the dials, as with
   the car's own navigation.
   - [x] the turn, distance and road name reach the MMI from Google Maps.
