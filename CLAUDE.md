@@ -77,8 +77,8 @@ gradle, adb or gcc.
 ## Conventions
 
 - **Never use the user's nickname** in identifiers, strings, paths, package ids, log names or
-  docs. The repo's own directory name is the only exception. Neutral identities: run dir
-  `/tmp/mmi_apps`, AOA manufacturer `mmi3g`, packages `mmi3g.*`, run log `var/run.log`.
+  docs. Only exceptions: the repo's own directory name, and the copyright line (LICENSE, the
+  README's License section). Neutral identities: run dir `/tmp/mmi_apps`, AOA manufacturer `mmi3g`, packages `mmi3g.*`, run log `var/run.log`.
 - Types: **always** `src/common/types.h` (`u8`..`u64`, `i8`..`i64`, `usize`, `isize`, `f32`,
   `f64`), `#include "types.h"` in every file that uses them. Never `uint8_t`..`int64_t`,
   `size_t`/`ssize_t`/`uintptr_t`/`ptrdiff_t`, `float`/`double`, `unsigned char`, `signed char`,

@@ -215,3 +215,19 @@ What is built but not yet confirmed is listed in each app's README.
 | [map-and-cluster.md](docs/map-and-cluster.md) | how the navigation map is drawn; how the cluster display is fed (DDP2, KOMO) |
 | [power-onoff.md](docs/power-onoff.md) | who reboots / powers off the unit |
 | [wifi-station-sd.md](docs/wifi-station-sd.md) | phone hotspot station on demand from the runner: telnet shell, file upload over inetd |
+
+## License
+
+[MIT](LICENSE), © 2026 [rivit98](https://github.com/rivit98). Use it, change
+it and share it, commercially too; every copy must keep the copyright notice
+and the license text.
+
+Not covered by it:
+
+- the Terminus font in `sdk/fonts/`: [SIL Open Font License](sdk/fonts/OFL.txt).
+- what the build fetches: mbedTLS (Apache-2.0 or GPL-2.0-or-later; our patch
+  to it in `src/common/mbedtls/` is under the same terms), aasdk's head unit
+  certificate (GPL-3.0 project), and BlueZ's SBC codec (LGPL-2.1, host tests
+  only).
+- the car's firmware and QNX: not in this repo, and they belong to their
+  owners.
