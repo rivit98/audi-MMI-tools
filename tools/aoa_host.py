@@ -83,8 +83,10 @@ HDR, MAX_PAYLOAD = 3, 2048
 SCREEN_W, SCREEN_H = 800, 480
 FMT_H264 = 3  # 1, 2: JPEG / PNG, retired
 H264_MAX_W, H264_MAX_H, H264_FPS, H264_MAX_FRAME = 720, 576, 25, 128 * 1024  # = hwvideo.h
-CAPS = struct.pack("<HHHHIBHHBI", SCREEN_W, SCREEN_H, SCREEN_W // 2, SCREEN_H, H264_MAX_FRAME,
-                   1 << (FMT_H264 - 1), H264_MAX_W, H264_MAX_H, H264_FPS, H264_MAX_FRAME)
+H264_MAX_KBIT = 4000  # = hwvideo.h; without it the phone takes us for an MMI without H.264
+CAPS = struct.pack("<HHHHIBHHBIH", SCREEN_W, SCREEN_H, SCREEN_W // 2, SCREEN_H, H264_MAX_FRAME,
+                   1 << (FMT_H264 - 1), H264_MAX_W, H264_MAX_H, H264_FPS, H264_MAX_FRAME,
+                   H264_MAX_KBIT)
 SAVE_DIR = sys.argv[sys.argv.index("--save") + 1] if "--save" in sys.argv else None
 GAP_S = 1.0
 PHONE_TYPES = {HELLO, HELLO_REPLY, VIDEO_START, VIDEO_DATA, VIDEO_STOP, H264_CONFIG,

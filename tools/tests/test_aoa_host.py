@@ -1,4 +1,8 @@
+import math
 import os
+import pathlib
+import re
+import struct
 
 import aoa_host
 import pytest
@@ -176,7 +180,7 @@ def test_no_data_yet_decides_nothing():
 
 def test_caps_announce_128k_frames():
     assert aoa_host.H264_MAX_FRAME == 128 * 1024
-    assert aoa_host.CAPS[-4:] == (128 * 1024).to_bytes(4, "little")
+    assert aoa_host.CAPS[-6:-2] == (128 * 1024).to_bytes(4, "little")
 
 
 def test_control_link_reads_json_lines():
@@ -189,3 +193,16 @@ def test_control_link_reads_json_lines():
     assert link.poll() == [{"toggles": {"iomedia": True}}]
     os.close(w)
     os.close(r)
+
+
+def test_caps_match_the_receiver():
+    """VIDEO_CAPS as audi_stream_receiver sends it: the phone reads a shorter one as "no H.264"."""
+    text = "".join(pathlib.Path("/receiver", f).read_text() for f in ("hwvideo.h", "proto.h"))
+
+    def const(name: str) -> int:
+        expr = re.search(rf"constexpr \w+ {name} = ([^;]+);", text)[1]
+        return math.prod(int(v.strip().rstrip("u")) for v in expr.split("*"))
+
+    assert len(aoa_host.CAPS) == const("kVideoCapsLen")
+    assert struct.unpack_from("<HHBIH", aoa_host.CAPS, 13) == tuple(
+        const(k) for k in ("kMaxW", "kMaxH", "kFps", "kMaxFrame", "kMaxKbit"))
