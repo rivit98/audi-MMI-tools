@@ -67,11 +67,12 @@ gradle, adb or gcc.
   earlier), write nothing to VP1 and show nothing. Retake the screen 1 s after the camera goes
   off (docs/rear-camera.md §9.1). Never open a `/dev/ipc/chN` for reading yourself:
   `ipc_subscribe` (src/common/ipc, one reader per channel), or `camera::subscribe_ch4` for telegrams.
-- Hardware video: DM642 H.264 Baseline up to 720 wide (800 is refused; an 800-wide picture with
-  its SPS cropped to 720 stays black; the DSP's decoder and BT.656 signal are 720 wide, §7.14),
-  only through a CS-MP4
-  stream served by our own resource manager. io-media queues ~9 frames, so keep the frame rate
-  steady (docs/phone-mirroring.md §7.10–7.13).
+- Hardware video: DM642 H.264 Baseline, on the stock unit up to 720 wide (800 is refused; an
+  800-wide picture with its SPS cropped to 720 stays black, phone-mirroring.md §7.14), only
+  through a CS-MP4 stream served by our own resource manager. android_auto shows 800×480 by
+  patching the DSP and io-media in RAM (`src/common/v800`, hw-vid-research.md §3) and puts it
+  all back on exit. io-media queues ~9 frames, so keep the frame rate steady
+  (docs/phone-mirroring.md §7.10–7.13).
 - Nothing touches flash, `srv-starter` or system binaries. Everything runs from the card.
 
 ## Conventions
@@ -133,8 +134,10 @@ How to read a run:
 - audi_stream_receiver H.264: read the `h264: config:` lines (frame cap), the
   `h264: 10.0 s:` windows (fps, skips, `lag min/median/max`), `stream ended` totals (refused,
   bad, ahead of the clock), and `camera:` / `videoctrl` lines. `lag` is MMI-side only: the
-  phone's capture, encoder, queue and USB are not in it.
-- android_auto: the `aa:` phase lines, `stats:` (fps, kbit/s, rtt), `cpu:`.
+  phone's decoder, encoder, queue and USB are not in it.
+- android_auto: the `aa:` phase lines, `stats:` (fps, kbit/s, rtt), `cpu:`, the
+  `video: 10.0 s:` windows (fps, lag, catch-ups, holds for io-media), `video: IDR` lines (a
+  ~1.1 KB IDR is a blank frame) and `v800:` (every change to the unit).
 - Combine the logs with the user's own observations (what they saw on screen). Then fold the
   results into the docs as facts, update the app READMEs' state and the README table, update
   the user's test list, and commit.
@@ -144,7 +147,7 @@ How to read a run:
 - Every car test costs the user a trip to the car, so batch the tests. Give each one a precise
   test list (what to do, which log line answers it), and build + host-test everything first.
 - The phone is a Redmi Note 8 Pro (MIUI 12.5, Android 11). Phone-side behaviour often differs
-  from AOSP (VirtualDisplay resize, projection stops on lock). `adb logcat` is the best source
+  from AOSP. `adb logcat` is the best source
   for phone-side problems.
 - Reverse engineering: the unit's binaries are in the firmware tree the Makefile's `FW` points
   to (rev `51`). IDA / Ghidra MCP tools are available; native-apps.md §16 has the workflow.

@@ -37,7 +37,8 @@ for good: pull the SD card and the MMI is stock again.
   itself.
 - [x] **Full-screen, smooth picture:** the phone's screen fills the whole
   display, as smooth as a normal video.
-  - [ ] no short black blink every half a minute or so.
+  - [x] no flicker.
+  - [ ] no second of black every 7 minutes or so.
 - [x] **Reversing camera comes first:** it always shows when reversing,
   and Android Auto comes back by itself a second later.
 - [x] **The car's own GPS:** Google Maps uses the car's antenna, not the
@@ -137,8 +138,8 @@ Each app lives in `src/<app>/` with a README (what it verifies, what works
 and what doesn't). Shared code is in [src/common/](src/common/): among it
 the knob and button library ([buttons](src/common/buttons/README.md)), the
 rear camera library ([camera](src/common/camera/README.md)) and the car's
-GPS ([cargps](src/common/cargps/cargps.h)). Which apps a card gets by
-default, their timeouts and arguments: [sd/apps.conf](sd/apps.conf).
+GPS ([cargps](src/common/cargps/cargps.h)). Each app's timeout, arguments
+and menu text: [sd/apps.conf](sd/apps.conf).
 
 ### Main apps
 

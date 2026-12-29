@@ -71,7 +71,7 @@ Before the video, and after it, the MMI shows a status page.
   min to sunrise − 15 min, NOAA's approximation as in the phone app's
   `NightMode.kt` ([common/cargps/sun.h](../common/cargps/sun.h)); worked
   out every 10 s, sent on each change. Day until the first fix after the
-  start. Built, not yet on the car.
+  start.
 - **USB:** the AOA host from audi_stream_receiver ([common/aoa_host.cpp](../common/aoa_host.cpp)),
   announcing itself as `Android` / `Android Auto`, so the phone starts Android Auto itself.
   The handshake starts as soon as the media launcher is done with the phone
@@ -119,12 +119,17 @@ Before the video, and after it, the MMI shows a status page.
 - Connects on the car (Redmi Note 8 Pro): all 7 channels open, TLS in
   ~300–390 ms, with ChaCha20-Poly1305 as the only cipher.
 - Android Auto's 800×480 on screen (native 800) at ~30 fps, lag median
-  ~345 ms (MMI side). CPU: app ~22 %, the unit ~63 %.
+  ~345 ms (MMI side), ~410–430 ms while acks are held. CPU: app ~22 %, the unit ~63 %.
 - The IDR request: the phone sends an IDR 0.7–1.0 s after it.
-- 160 KB frames at 30 fps: io-media 0–1 frames behind. Every start has a
-  catch-up (io-media starts reading late).
+- No flicker: with acks held on io-media's backlog, 0 catch-ups in
+  14.5 min over 3 streams, starts included, at most 4 frames behind.
+  Holding them by the stream's clock alone left a blink every ~9–45 s
+  (docs/android-auto.md §4.1).
 - The restart every ~7 min (io-media's 2 GiB at 160 KB a frame): the
-  picture comes back by itself within ~4 s.
+  picture comes back by itself after ~1 s of black.
+- The AOA handshake right after the media launcher: first try, ~0.3–0.7 s
+  after the insertion. After an unplug and replug the picture is back ~7 s
+  after it was lost.
 - The picture rectangle (12,0–889,480) shows the whole picture across the
   panel; the others tried are worse (docs/android-auto.md §4.1).
 - The rear camera while the video runs: `SIZE_IN` 720 and auto fit for the
@@ -142,21 +147,14 @@ Before the video, and after it, the MMI shows a status page.
 **Built, not yet on the car**
 - Recovery from lost USB data, and opening the link again after a failed
   session.
-- The AOA handshake right after the media launcher instead of 4 s after
-  the insertion.
-- Acks held while io-media has two or more frames unread, so the phone
-  slows down before a catch-up is needed: no blinks, and none at a stream's
-  start. Holding them by the stream's clock alone (100 ms or 33 ms ahead)
-  left the catch-ups (docs/android-auto.md §4.1).
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
   car yet; the card pull ends the log.
 
 **Doesn't work / open**
-- Catch-ups every ~9–45 s, from ~80 s into a stream or earlier, each a
-  ~0.5 s black blink. The phone sends 30.003 fps,
-  the DSP shows 29.97. Each blink: the IDR request (video focus native, then projected) makes
-  the phone restart its video, and its first IDR is a blank frame.
+- The restart every ~7 min shows ~1 s of black: the IDR it asks for (video
+  focus native, then projected) is a blank frame. Idea, not built: start
+  again on the IDR the phone sends by itself every 1800 frames.
 - Started right after audi_stream_receiver in the same power cycle (card
   pulled to end it), the app hung at its first io-media call: no picture.
 - Stock, without the 800 setup, the DM642 shows nothing from an 800-wide coded picture.

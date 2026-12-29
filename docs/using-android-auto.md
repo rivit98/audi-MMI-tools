@@ -26,7 +26,7 @@ There are two ways to do it. Both use a USB cable and the same SD card.
 | GPS | the car's | the car's, or the phone's when the car has none |
 | Dark mode | by itself, after sunset | by itself, or fixed to day or night |
 | Changes the MMI's running programs | yes, in memory only, until it ends or the MMI restarts | **no** |
-| Known flaw | a black blink (~0.5 s) about every half a minute | a small jump about every half a minute |
+| Known flaw | black for about a second, about every 7 minutes | now and then a tiny jump, hard to notice; black for a moment about every 10 minutes |
 
 **On the tested MMI version, start with Direct**: there's nothing to set up.
 Take the phone app if you want to tap around in Android Auto, or if Direct
@@ -96,7 +96,7 @@ Now follow **Direct** or **Phone app** below.
 You can't tap or turn anything in Android Auto itself yet: start the route
 and the music **on the phone**.
 
-About every 7 minutes the picture goes away for up to 4 seconds and comes
+About every 7 minutes the picture goes black for about a second and comes
 back by itself. That is normal.
 
 ## Phone app (`audi_stream_receiver`)
