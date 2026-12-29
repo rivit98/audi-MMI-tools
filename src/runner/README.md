@@ -32,7 +32,7 @@ library.
   added app is at the top. `make sd` and `tools/sync_sd.sh` keep the build
   times; when copying by hand use `cp -p`, or the copy counts as new. Equal
   times (FAT keeps them to 2 s) go by name.
-- Eight lines at a time; the list scrolls with the selection.
+- Eleven lines at a time; the list scrolls with the selection.
 - Under the list: the selected app's last run (verdict, exit, seconds).
   What to do in a test, the app itself says on screen.
 - Main knob clockwise moves down, anticlockwise up, by the detents turned;
