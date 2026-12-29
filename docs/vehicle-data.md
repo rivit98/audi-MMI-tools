@@ -389,7 +389,7 @@ clock, no light sensor of its own and no hysteresis in the HMI.
    → `setNightView()`, model 283 = 1. MMI3GNavigation then logs
    `updateDayNightView(%d)`. The renderer does the rest.
 
-**What byte 0 is** [confirmed: the car logger's and hello11's ch4 logs]:
+**What byte 0 is** [confirmed: ch4 logs of hello11 and of day and night drives]:
 an illumination level in percent, non-zero only while the lights are on;
 byte 1 is a second percentage. The function is sent only when a value
 changes, never repeated.
@@ -414,8 +414,7 @@ arrives another way; its source is not traced. The map does not use it.
 ### 5.3 Decoded ch4 functions
 
 What the car sent on ch4 during town driving with two reversing
-manoeuvres, read with a ch4 car logger that audi_stream_receiver used to carry
-(removed; it is in git history). Payloads are the bytes after the `FF`
+manoeuvres (the logger behind it is no longer in the receiver). Payloads are the bytes after the `FF`
 of §5.1; BAP payloads are `lsg.fid: payload`.
 
 | Function | Rate | Meaning |

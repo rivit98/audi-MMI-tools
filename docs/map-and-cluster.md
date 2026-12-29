@@ -203,11 +203,13 @@ a HUD [confirmed: strings]. Whether this car's cluster takes pictures is
 | Route | Verdict |
 |---|---|
 | Java OSGi bundle in the HMI's JVM that calls `DSIDataDisplayDDP2` (`setText`, `frameUpdate`, …) as a second client, the same pattern as the toolkit's `modules/per3-reader` | **Most practical.** The native side takes every request regardless of the sender: it queues when the TxBuffer is busy, and only logs a wrong power state. [unknown] whether DSI allows a second client. The HMI's `CombiDriver` repaints its frames on a timer (`CombiDDP2UpdateTimer`), so the bundle needs a frame the HMI does not use [inferred]. |
-| A native app writing MOST telegrams to `/dev/ipc/ch4` | **No.** MMI3GApplication owns the IPC frame counters, the acks, the TxBuffer handshake and the power state, so a second writer breaks them (vehicle-data.md §8). |
+| A native app writing MOST telegrams to `/dev/ipc/ch4` | **No.** MMI3GApplication owns the IPC frame counters, the acks, the TxBuffer handshake and the power state, so a second writer breaks them (vehicle-data.md §6). |
 | A native DSI client | Possible in principle, but the DSI wire protocol to the service broker is not decoded [unknown]. |
 | Pictures through KOMO | Only on a cluster coded for pictures. Drawing into the Kombi surface would race MMI3GNavigation. |
 | Patching the HMI's `CombiDriver` | Would work, but it changes system files. Apps don't do that. |
 
 **First test (not yet run on the car):** a bundle that only logs what the
 cluster reports: DisplayStatus, the version info and the supported frames.
-Then a single `setText` to an idle frame.
+Then a single `setText` to an idle frame. What to show is there already:
+android_auto gets Google Maps' next turn, distance and road name as data
+([android-auto.md](android-auto.md) §3, "Turn-by-turn data").

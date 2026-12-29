@@ -11,7 +11,7 @@ phone: android/ app  --USB (AOA bulk)-->  MMI: audi_stream_receiver  -->  screen
 ```
 
 - **Run:** `audi_stream_receiver <sd_path>` — runs until the SD card is
-  pulled or SIGTERM/INT/HUP, so it is always the last app of a run.
+  pulled or SIGTERM/INT/HUP.
 - **Output** (`var/`): `audi_stream_receiver.log` (previous run kept as `.prev.log`),
   `usb_slog_<time>.txt` at a failed handshake / removal / io-media error (up to 6),
   `usb_slog_periodic_<time>.txt` every 60 s while streaming. `<time>` is time since boot.
@@ -113,36 +113,29 @@ the frames io-media holds (learnt before), counted as `from the read position`.
   720×464 (1:1). MMI lag median ~320 ms at 720×432, ~370–400 ms at 720×464;
   unit CPU ~45–50 %.
 - Rear camera takes the screen and the stream comes back after it.
-- io-media catch-up: when io-media reads over 12 frames behind, the frames
-  in between are dropped, an IDR asked for, and the stream plays on. A
-  frame over 64 KB raises the frame size to 128 KB with one restart.
-  Small steps (over 5 behind on two looks 20 ms apart, then as many frames
-  dropped as it was behind less one, the IDR asked for a frame before the
-  last) with 128 KB slots: a catch-up every 10–18 s after the onset, 4–5
-  frames dropped and the IDR in after ~200 ms each, not visible on screen.
-  Lag median ~410 ms.
+- io-media catch-up: from ~3 min into a stream io-media falls behind now and
+  then (below). When it is over 5 frames behind on two looks 20 ms apart, as
+  many frames as it was behind less one are dropped and an IDR asked for a
+  frame before the last: 4–6 frames, the IDR in after ~200 ms, not visible
+  on screen. Lag median ~410 ms.
+- The planned restart: a stream declares at most 2 GiB (~10.9 min with
+  128 KB slots), and 3 s before io-media's clock reaches that the next one
+  starts by itself (`h264: io-media at ... s of ... s declared (near the
+  end) ...: starting again`), a short black gap.
 - Restart after an io-media error: the stream comes back by itself (but see
   below: its picture stayed hidden).
 
 **Doesn't work / known**
-- ~150–190 s into a stream io-media reads slower than 25 fps and falls
-  behind: a catch-up every ~30 s (lag swings ~100–570 ms, a visible jump),
-  at either picture size, at any phone frame rate (gap fill keeps the
-  stream at 25) and at 2.5, 4 or 6 Mbit/s. With 132 KB slots it read
-  516–518 reads of 64 KB per 10 s before (51.6/s needed) and 505–511 after,
-  ~24.7 frames/s [confirmed, 17 streams of ~10.6 min]. With 128 KB slots
-  (2 reads a frame) the onset came at 180–190 s, past 512 MiB, so the byte
-  offset is not the trigger.
-- io-media ends the stream by its own clock: catch-ups drop frames its
-  clock still counts, so it reached the declared length with frames left
-  (`INPUT_EOF`, `FINISHED`), stopped reading, and every later frame was
-  refused as a catch-up: black until the phone stopped (twice, ~10.6 min
-  into a stream). The 2 GiB "declared frames used" restart never fired.
-- 4 and 6 Mbit/s look the same (docs/phone-mirroring.md §7.13): `VIDEO_CAPS`
-  now caps the phone at 4 Mbit/s (`h264_max_kbit`).
+- ~150–200 s into a stream io-media reads slower than 25 fps (~24.7) and
+  falls behind: a catch-up every ~11–30 s, at either picture size, at any
+  phone frame rate and at 2.5, 4 or 6 Mbit/s. The cause is open; it is not
+  the byte offset (docs/phone-mirroring.md §7.13).
+- 4 and 6 Mbit/s look the same (docs/phone-mirroring.md §7.13), so
+  `VIDEO_CAPS` caps the phone at 4 Mbit/s (`h264_max_kbit`).
 - Without the 2 GiB cap the stream went black after ~10.6 min (io-media
   EIO at the read at 2 GiB).
-- Frame-size growth restarts the graph.
+- Frame-size growth restarts the graph: a frame over 64 KB raises the frame
+  size to 128 KB, once.
 - 256 KB frames made io-media fall behind and fail ~45 s in: hence the 128 KB cap.
 
 **Built, not yet confirmed on the car**
@@ -151,8 +144,3 @@ the frames io-media holds (learnt before), counted as `from the read position`.
   the close showed the HMI's displayables over it (black until the user
   restarted). The picture now waits until the app's screen is closed
   (`hwvideo::screen_released`).
-- The 2 GiB cap's planned restart (a short black gap every ~10.6 min with
-  128 KB frames), now taken 3 s before io-media's clock reaches the
-  declared length, or on its `INPUT_EOF` / `FINISHED`. Answer:
-  `h264: io-media at ... s of ... s declared (near the end) ...: starting
-  again`, then the picture back by itself.

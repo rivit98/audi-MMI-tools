@@ -1,7 +1,7 @@
 # hello14
 
-Can a native app read the **car's own GPS**, so that Android Auto could use it
-instead of the phone's? hello14 is **read only**: it reads ndr's GPS nodes
+Can a native app read the **car's own GPS**, so that Android Auto can use it
+instead of the phone's? Yes; answered. hello14 is **read only**: it reads ndr's GPS nodes
 and writes nothing to any device. Written in C++
 ([docs/cpp-apps.md](../../docs/cpp-apps.md)).
 
@@ -40,22 +40,6 @@ next update (§4.1).
 
 A read that waits more than 3 s is logged as `STUCK` (ndr blocked it after
 all). The run then ends through quit's watchdog.
-
-## Test on the car
-
-Start hello14 from the runner, then drive with a view of the sky. If you
-can, include a tunnel or a multi-storey car park. Click the knob at moments
-you will remember: driving into and out of the tunnel, and when stopped at a
-known place. Note the place and roughly the time of each click.
-
-The answers:
-
-| Question | Where |
-|---|---|
-| Are the nodes there and readable? | `inventory:` lines, `sample: … first value` |
-| The speed and heading units | `gps.txt` against the drive |
-| How often each value updates | `== summary`: changes per second |
-| What happens with no reception (tunnel) | `window` lines and `gps.txt` between the marks |
 
 ## State
 

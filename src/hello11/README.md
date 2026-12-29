@@ -56,8 +56,7 @@ shows the camera (never hide the camera) and comes back after it.
 
 **The answer** is the summary (last screen and `hello11.log`): per kind, the
 keys that changed in **every** step of that kind and in **no** quiet step,
-with their first change. "lights on: DA01.0C0D/C" with `[00 ..] -> [01 ..]`
-would confirm §5.2. A key under "sensor dark" that is not under "lights on" follows
+with their first change. A key under "sensor dark" that is not under "lights on" follows
 the sensor, not the headlights: the darkness signal.
 
 ## Output
@@ -79,8 +78,9 @@ Run on the car once [confirmed]:
   about 1 s ahead of the slog ([rear-camera.md §3.3](../../docs/rear-camera.md)).
   The camera library now uses it.
 - **Lights and light sensor: no.** Nothing on ch4 or ch5 changed only with
-  the light switch or the covered sensor; `DA01.0C0D` steps like a counter,
-  also in quiet steps. `/dev/ndr/.../ReverseGear` gave ENOSYS: ndr refuses `pread()`, the call hello11 used ([vehicle-data.md §4.1](../../docs/vehicle-data.md)).
+  the light switch or the covered sensor. `DA01.0C0D` moves in quiet steps
+  too: it is the dimming level in percent, non-zero while the lights are on
+  (vehicle-data.md §5.2). `/dev/ndr/.../ReverseGear` gave ENOSYS: ndr refuses `pread()`, the call hello11 used ([vehicle-data.md §4.1](../../docs/vehicle-data.md)).
 - **Light sensor with the switch at 0** (steps then named covered / free): nothing follows covering the
   sensor. `DD01.0333/C` flips byte 1 between 0 and 1 every ~10–25 s in
   every step, covered or not; `FB01.0D06/C` and ch5 `0f.03` (temperature)
@@ -92,6 +92,4 @@ Run on the car once [confirmed]:
   per-kind summary lists came out empty; the step-by-step changes in
   `hello11.log` carry the answer.
 
-Since then the ch4 reading moved into the camera library
-(`camera::subscribe_ch4`); built and host-tested (`tests/test_hello11.cpp`,
-`tests/test_camera.cpp`).
+Host tests: `tests/test_hello11.cpp`, `tests/test_camera.cpp`.

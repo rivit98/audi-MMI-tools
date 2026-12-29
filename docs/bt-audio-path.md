@@ -142,8 +142,8 @@ All in io-media-nvidia, `nv-audio.cc` (its assert paths).
 
 ## 5. What this means for an app
 
-**A live SBC stream from our own resource manager should play on the DSP
-without the Bluetooth stack**: a `trackplayer` graph with the input
+**A live SBC stream from our own resource manager plays on the DSP without
+the Bluetooth stack**: a `trackplayer` graph with the input
 `sbc:<our path>` (io-media makes it `BT@44100.16.2.SBC:<our path>`),
 output `mixer:DSPOUT_TDM1_20_SAD`. The reader only needs `open` and
 blocking `read`, as the H.264 stream server already serves
@@ -172,9 +172,8 @@ when the MME plays the phone's A2DP track. Its `a2dp_player` graph opens
 the path from `DCMD_MEDIA_URL` (`/dev/wms/player1`) at `play_prep`.
 A process that attaches its own resource manager at `/dev/wms/player1`
 gets the opens made after it attaches. On QNX the newest attach of the
-same path wins unless the first one used `_RESMGR_FLAG_BEFORE`
-**[inferred from QNX path resolution, not checked against
-MediaRMService's flags]**. That process must answer:
+same path wins unless the first one used `_RESMGR_FLAG_BEFORE`; here it
+does win **[confirmed: hello12 `W`]**. That process must answer:
 
 | request | answer |
 |---|---|

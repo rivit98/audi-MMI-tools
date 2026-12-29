@@ -94,9 +94,6 @@ surface is the "noise over the map" in the GL apps' `s-shot`s (§7).
 `src/common/screen.c` re-fetches the VFB after each update and keeps both
 surfaces attached.
 
-This is settled, and so is the state dump (§3.1): `lmprobe` is not in the
-default run.
-
 ### 3.1 The state dump: `read()` of `/dev/layermanager`
 
 A plain `read()` of `/dev/layermanager` returns layermanagerV2's
@@ -116,11 +113,9 @@ The displays are not locked
 
 It tells a client which displayable the HMI is showing on layer 0 (gf
 index 7), so it can put exactly that one back on exit instead of assuming
-`{16, 19}`. A wired CarPlay project on a K0742 unit uses it for this
-[unverified on P1001]. `lm_read_state()` (`src/common/lmgr.c`) reads it.
+`{16, 19}`. `lm_read_state()` (`src/common/lmgr.c`) reads it.
 `src/common/lmstate.c` parses it (pure, `tests/test_lmstate.c`). lmprobe
-saves a dump before, during and after its bars, and logs a second `read()`
-on the same fd to show whether the server honours the file offset.
+saves a dump before, during and after its bars.
 
 What the dump shows on the car [confirmed]:
 
@@ -398,12 +393,19 @@ MMI3GApplication's audio management switches it on per connection.
   prompt plays at the nav announcement volume, not the entertainment
   volume.
 
-So an app that wants the radio lowered under its sound should do what the
-navigation does: `RequestAudioFocus(eSRC_NAVTTS, eSNK_SPEAKERS)` over HBDSI,
-write its PCM to `navi` with QSA, then `ReleaseAudioFocus`. The amplifier
-restores the radio on release. hello5 step `d` does exactly this, with a
-control of pings on `navi` without the focus. **[inferred: built, not yet
-run on the car]**
+So an app that wants the radio lowered under its sound has to get the nav
+voice's connection opened, then write its PCM to `navi` with QSA; the
+amplifier restores the radio on release. How to get it:
+
+- **Over HBDSI, as native processes do: no.** The servicebroker doesn't know
+  `SGAudioManagement`, and raw requests to MMI3GApplication broke it (its
+  "Receive" thread died, the unit no longer powered down)
+  ([hbdsi.md](hbdsi.md) §6.1). hello5 step `d` is disabled [confirmed].
+- **From Java inside the HMI:** `DSIAudioManagement.requestConnection(0x74)`
+  / `releaseConnection(0x74)`, as the HMI itself does. Needs an OSGi bundle
+  in the HMI's JVM; not built [inferred].
+
+Pings on `navi` without a connection are not heard [confirmed, hello5].
 
 Live audio through the DSP's SBC decoder and the Bluetooth music path:
 [bt-audio-path.md](bt-audio-path.md).
@@ -540,4 +542,4 @@ app to be able to take the unit down, not just itself.
 - There is no `sync` and no `touch` in the on-car shell. `run.sh` fakes
   `touch` with `: > file`.
 - The unit's clock starts at `Jan 01 1970` on a cold boot, so file mtimes and
-  any in-file "Generated" date are meaningless. Use the dump directory epochs.
+  any in-file date are meaningless.

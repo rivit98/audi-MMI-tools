@@ -126,10 +126,11 @@ EP0 open, polls `GET_CONFIGURATION` every 100 ms and starts the handshake
 (`aoa_plan.h`). It doesn't detach between polls: a detach aborts the media
 launcher's own transfers on the device too. The log has the time the
 configuration was seen (`usb:   configuration N selected … ms after
-insertion`). Built, not yet confirmed on the car.
+insertion`). It works on the first try, ~0.3 s and ~0.7 s after the
+insertion [confirmed: two insertions].
 
 **audi_stream_receiver** has its own AOA code and waits a fixed **4 s**
-after insertion before its first AOA request (`HANDSHAKE_FIRST_MS`), logs
+after insertion before its first AOA request (`kHandshakeFirstMs`), logs
 the time since insertion on every handshake, and shows "USB device
 xxxx:xxxx found - handshake in 4 s" on the screen. A reset phone comes back
 as a new insertion and starts over. Any handshake failure other than a
@@ -159,9 +160,6 @@ link, `HELLO` exchange. A working connection, in order:
 - The media launcher sees each insertion and removal and doesn't get in
   the way. It never logged `MTP/PFS device detected!` for this phone, in
   any slog we have.
-- **The app must run when the phone is plugged in.** It runs until the card
-  is pulled, so it has to be the last app of a run; an app before it that
-  freezes the unit costs the USB test too.
 
 **EP0 losing transactions.** In some boots, with the same phone, port and
 binary, control requests failed with status `0x02000005` = `CMP_ERR |

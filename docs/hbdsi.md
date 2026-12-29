@@ -306,12 +306,11 @@ from §4 and the server id from §5. Two things make this readable:
 **Consequences.** A `MsgSend` to an unknown channel of an MMI3G process
 can block the sending thread, and its whole process, forever. A stuck
 process keeps its displayable on top (the screen freezes on the app's
-last picture, the HMI underneath can't be reached), and `run.sh` waits
-on it forever, so no later app runs. Radio sound and the volume knob kept
+last picture, the HMI underneath can't be reached). Radio sound and the volume knob kept
 working, so MMI3GApplication's audio side was alive [confirmed on video].
 So step `d` sends from a helper process that owns no screen, with a
-deadline on each send (src/hello5/README.md), and run.sh and the runner
-leave behind an app that is still there 5 s after the KILL.
+deadline on each send (src/hello5/README.md), and the runner
+leaves behind an app that is still there 5 s after the KILL.
 
 **Chid 14 kills MMI3GApplication's "Receive" thread** [inferred; the log lines [confirmed]]. The
 ConnectRequest with `0x00020027` gets an all-zero reply (no connect-back);

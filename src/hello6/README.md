@@ -1,6 +1,6 @@
 # hello6
 
-Phone-mirroring groundwork (tests T1–T3 of [docs/phone-mirroring.md §7](../../docs/phone-mirroring.md)):
+Groundwork for the phone's video (tests T1–T3 of [docs/phone-mirroring.md §7](../../docs/phone-mirroring.md)):
 system info, CPU and GPU benchmarks, and 10 clips played through the DM642
 DSP onto a video displayable (VCAP 0 input 1 and VCAP 1). Retired: every run
 gives the same answer.

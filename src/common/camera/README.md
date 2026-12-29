@@ -93,6 +93,10 @@ through `VIDEO` but don't start it: their tests run parked.
 
 ## State
 
-The slog part is confirmed on the car (rear-camera.md §9.1). The BAP signal
-is confirmed in hello11's ch4 log (three sessions). The combined library is
-built and host-tested, not yet run on the car.
+Confirmed on the car in the runner, android_auto and audi_stream_receiver:
+BAP reports the camera first, the slog follows, and the apps give the screen
+up and take it back [confirmed].
+
+In some runs the ch4 reader stops itself right at the start (5–9 gaps in 20
+telegrams, `camera: ch4 STOP`); the slog alone then does the job, without the
+~1 s of early warning [confirmed].

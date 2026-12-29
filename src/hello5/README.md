@@ -85,4 +85,4 @@ hello5 now refuses step `d` and its helper (`@duck`). The helper code
 a copy of hello5 without a screen, with a per-send deadline.
 
 Details: [docs/platform-notes.md §9](../../docs/platform-notes.md) (audio),
-[docs/hbdsi.md](../../docs/hbdsi.md) (step `d`), knob/button decoding moved to [hello7](../hello7/).
+[docs/hbdsi.md](../../docs/hbdsi.md) (step `d`).

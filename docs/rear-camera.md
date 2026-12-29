@@ -560,8 +560,8 @@ told from an app's writes.
 
 Steps 1–4 work on the car [confirmed]: reverse while a hardware H.264 stream
 plays shows the camera, and the stream comes back ~1 s after it, twice in a
-row (R-D-R-D, the second camera session under 1 s), with the stream's own
-capture mode (`BOB`) set again. The phone keeps streaming meanwhile and the DSP
+row (R-D-R-D, the second camera session under 1 s), with the capture mode
+`WEAVE` set again. The phone keeps streaming meanwhile and the DSP
 keeps decoding. Step 5 (a camera within 2 s of a retake) is still [inferred].
 A CPU-drawn screen does the same without the VP1 writes.
 

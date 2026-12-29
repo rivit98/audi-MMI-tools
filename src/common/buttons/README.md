@@ -265,8 +265,6 @@ a line, the letter A and a tap were drawn]:
   Probably several candidates in a fixed layout, or cut short by the
   message length [inferred]; the layout is open.
 
-
-
 ### Byte 15: the motorised screen
 
 MMI3GApplication logs byte 15 as the "turn mechanic status" (0x822AC34)
@@ -306,7 +304,7 @@ and the runner spawns its apps with only stdin/stdout/stderr.
 ### The HMI keeps the input
 
 The HMI still acts on every knob and button while an app is on screen
-[confirmed]. Keeping input away from the HMI is open (`docs/TODO.md`). A
+[confirmed]. Keeping input away from the HMI is open. A
 MENU press brings the HMI's main menu up over the app's displayable, and
 it stays on top: the HMI re-shows its own screens when it handles a
 button, and the app's layer doesn't come back by itself (apps re-show on a
@@ -318,5 +316,4 @@ SD removal or the watchdog, so a stray press during a test cannot cut it
 short, unless the app names a stop key in its `quit::Config`. `ipc.h` reads
 ch8 and offers the bytes to observers: the hub, or a plain callback
 (hello5 counts volume detents that way). **hello7** is the input tester:
-its guided mode named the table above, one control per step, and now
-asks the open touch pad and steering wheel questions.
+its guided mode, one control per step, named the tables above.

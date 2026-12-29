@@ -79,9 +79,9 @@ that is shell work (globs, redirections).
 
 **[confirmed]** on the car: the menu lists `apps/`, the knob moves it, a
 press runs the app, and the menu comes back after each app with its
-verdict. Not yet exercised there: the menu staying away for the rear
-camera, **Leave the menu**, and pressing MENU while the menu is up. The file-name
-lines in the 12×24 font are built and host-tested only.
+verdict; it stays away while the rear camera is up and comes back 1 s
+after it; **Leave the menu** ends the runner. Not yet tried: pressing MENU
+while the menu is up.
 
 Host tests (`tests/test_runner.cpp`): `apps.conf` parsing, finding apps
 (ELF check, names, order), the verdicts, the menu's movement and

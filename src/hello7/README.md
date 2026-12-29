@@ -2,7 +2,7 @@
 
 ch8 input tester: decodes every `/dev/ipc/ch8` message (panel knobs and
 buttons in `keys.c`, steering wheel and touch pad in `tpad.c`), shows it
-and logs it. A tool, not in the default run.
+and logs it. A tool; every step of the guided mode is answered.
 
 - **Run:** `hello7 <sd_path>` (guided, 19 steps, ~5–11 minutes) or
   `hello7 <sd_path> <seconds>` (free mode)
@@ -10,8 +10,9 @@ and logs it. A tool, not in the default run.
 
 ## Guided mode (default)
 
-The screen asks **one open question at a time** (`guide.c`). The panel's
-knobs and buttons are all named already, so only these are left:
+The screen asks **one thing at a time** (`guide.c`): the steering wheel's
+roller and the touch pad. The panel's knobs and buttons were named by an
+earlier guide:
 
 | Steps | What to do | What answers it |
 |---|---|---|

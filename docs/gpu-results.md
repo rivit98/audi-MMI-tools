@@ -14,10 +14,9 @@ the **navigation map** underneath, car parked.
 | hello4 | OK up to 12 tori | 9/9 probes pass, 3 scenes pass; heavy stress loads **froze the whole MMI** (§4.4, §8) |
 | hello6 (GPU phase) | upload numbers | single uploads pass; queued uploads **froze the whole MMI** (§6, §7) |
 
-hello2, hello3 and hello4 have answered their questions and are not in the
-default run. hello4's default stress steps stop at 12 tori; 16, 32 and 64 are
-commented out in `opts_default`, and its `sd/apps.conf` line is commented
-out. Run it from the runner's menu after uncommenting that line.
+hello2, hello3 and hello4 have answered their questions. hello4's default
+stress steps stop at 12 tori; 16 and more freeze the unit and run only when
+named (`tori=`).
 
 ---
 
@@ -290,8 +289,8 @@ io-audio's interrupt thread (63) keeps going. Not yet distinguished from
 the per-submission limit in §8.
 
 **Rule:** `glFinish` after **every** upload, in timed loops and in
-upload+draw+swap pipelines. That is the pattern that passes, and it is what
-a mirroring client does anyway: one frame's upload in flight. If the
+upload+draw+swap pipelines: one upload in flight. That is the pattern that
+passes. If the
 threshold ever matters, probe in this order, least risky first: small
 sub-uploads to one texture without `glFinish`, then ping-pong between two
 textures, then big uploads without `glFinish`.
@@ -363,9 +362,8 @@ same picture: they came when several large uploads were queued at once.
   triangle count in the low thousands. Every frame re-sends its client
   arrays (VBOs are untried, §4.3).
 - One large upload in flight at a time (§6).
-- Mirroring ([`phone-mirroring.md`](phone-mirroring.md)) needs neither:
-  the H.264 path doesn't touch GL at all. hello4 has nothing more to tell the
-  mirroring work.
+- Hardware video ([`phone-mirroring.md`](phone-mirroring.md)) doesn't touch
+  GL at all.
 - If the threshold ever matters, the cheap test is the 16-tori frame split
   into two halves with a `glFinish` between them: if that survives, the
   limit is per submission, not per frame.
