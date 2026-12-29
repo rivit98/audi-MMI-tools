@@ -138,8 +138,8 @@ Each app lives in `src/<app>/` with a README (what it verifies, what works
 and what doesn't). Shared code is in [src/common/](src/common/): among it
 the knob and button library ([buttons](src/common/buttons/README.md)), the
 rear camera library ([camera](src/common/camera/README.md)) and the car's
-GPS ([cargps](src/common/cargps/cargps.h)). Each app's timeout, arguments
-and menu text: [sd/apps.conf](sd/apps.conf).
+GPS ([cargps](src/common/cargps/cargps.h)). Each app's timeout and
+arguments: [sd/apps.conf](sd/apps.conf).
 
 ### Main apps
 

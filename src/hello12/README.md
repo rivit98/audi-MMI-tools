@@ -47,7 +47,8 @@ sound plays.
   the music. After 2 minutes hello12 detaches (the stack's node is back;
   a read still waiting gets end of stream), and the driver switches once
   more: the phone's music should come back. Our screen is away while the
-  driver uses the HMI. Nothing is killed or written to the stack.
+  driver uses the HMI. Nothing is killed or written to the stack. Keep the
+  ignition on until the results screen has gone.
 
 The server logs what io-media asks of a stream: opens (pid, flags), the
 first 30 reads (size, offset, wait), every devctl code (answered by

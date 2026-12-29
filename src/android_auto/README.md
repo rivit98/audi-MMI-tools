@@ -149,7 +149,9 @@ Before the video, and after it, the MMI shows a status page.
   session.
 - The end-of-run switch video: it never played before (the loop stopped on
   the quit flag at once). Nothing at the end of a run has been logged on the
-  car yet; the card pull ends the log.
+  car yet; the card pull ends the log. To check it: pull the card, wait 10 s,
+  then reverse; the camera must look normal. If it or the video stays broken,
+  restart the MMI (MENU + main knob + top-right key).
 
 **Doesn't work / open**
 - The restart every ~7 min shows ~1 s of black: the IDR it asks for (video

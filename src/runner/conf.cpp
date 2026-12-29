@@ -43,17 +43,12 @@ std::vector<AppConf> parse_conf(const std::string &text)
 		if (line.empty() || line[0] == '#')
 			continue;
 
-		std::string f[4];
+		std::string f[3];
 		usize start = 0;
-		for (int k = 0; k < 4; k++) {
-			usize bar = k < 3 ? line.find('|', start) : std::string::npos;
-			if (bar == std::string::npos) {
-				f[k] = start <= line.size() ? line.substr(start) : "";
-				start = line.size() + 1;
-			} else {
-				f[k] = line.substr(start, bar - start);
-				start = bar + 1;
-			}
+		for (std::string &field : f) {
+			usize bar = std::min(line.find('|', start), line.size());
+			field = line.substr(start, bar - start);
+			start = std::min(bar + 1, line.size());
 		}
 		if (f[0].empty())
 			continue;
@@ -66,7 +61,6 @@ std::vector<AppConf> parse_conf(const std::string &text)
 				a.timeout_s = (unsigned)t;
 		}
 		a.args = split_ws(f[2]);
-		a.text = f[3];
 
 		bool replaced = false;
 		for (AppConf &old : apps)

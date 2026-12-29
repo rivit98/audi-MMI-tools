@@ -197,8 +197,9 @@ docs/                   this guide and the deep dives
    Every app is C++ (`main` at least: `quit` is a C++ module); C files are
    fine and are compiled as C in the same command.
 3. Add a line to `sd/apps.conf`:
-   `name|timeout s|arguments after <sd>|what you see / do` (optional: the
-   menu lists every binary in `apps/` by its file name).
+   `name|timeout s|arguments after <sd>` (optional: the menu lists every
+   binary in `apps/` by its file name). The app itself shows the driver
+   what to do.
 4. `make test` for the host-testable parts, then `make sd` and run it from
    the menu.
 
@@ -270,7 +271,7 @@ are read from there, and everything they write goes to `<card>/var/`
 `hello6/` / `hello9/` folders. They run with `var/` as the working
 directory, so files the unit's tools drop there (e.g.
 `testapp-cmdline.history`) land in `var/` too.
-`sd/apps.conf` holds each app's timeout, arguments and menu text. If
+`sd/apps.conf` holds each app's timeout and arguments. If
 neither `var/runner.log` nor `var/run.log` appears, `copie_scr.sh` didn't
 run.
 

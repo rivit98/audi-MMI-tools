@@ -15,11 +15,10 @@ struct AppConf {
 	std::string name;
 	unsigned timeout_s = 120;
 	std::vector<std::string> args;      // after <sd_path>
-	std::string text;
 };
 
-// name|timeout s|arguments|text, one app per line; '#' lines and blank
-// lines skipped. Like ksh's `IFS='|' read`, the text keeps any further '|'.
+// name|timeout s|arguments, one app per line; '#' lines and blank lines
+// skipped, anything after a third '|' ignored.
 // A name listed twice: the later line wins, at the first line's place.
 std::vector<AppConf> parse_conf(const std::string &text);
 
@@ -44,7 +43,7 @@ struct AppFile {
 };
 
 // The menu: the apps found (files), described by their apps.conf line when
-// there is one (timeout, arguments, text), else name only with
+// there is one (timeout, arguments), else name only with
 // kDefaultTimeoutS. Newest file first, so a fresh build is at the top; equal
 // times (FAT keeps them to 2 s) by name.
 std::vector<AppConf> menu_apps(std::vector<AppFile> files,

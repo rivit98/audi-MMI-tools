@@ -17,13 +17,13 @@ void test_conf()
 	const std::string text =
 		"# a comment\n"
 		"\n"
-		"hello|30||Nothing on screen.\n"
-		"hello4|160|step=10 trace=1|Probes; if the picture stops: reboot.\n"
-		"hello5|540|pd|text with | a bar | in it\r\n"
+		"hello|30\n"
+		"hello4|160|step=10 trace=1\n"
+		"hello5|540|pd|a fourth field | is ignored\r\n"
 		"hello7||\n"
 		"bad||\n"
-		"|10|x|no name\n"
-		"hello|45|again|replaced\n"
+		"|10|x\n"
+		"hello|45|again\r\n"
 		"last|7";                               // no newline at the end
 	std::vector<AppConf> a = parse_conf(text);
 
@@ -32,16 +32,14 @@ void test_conf()
 	CHECK_EQ(a[0].timeout_s, 45);
 	CHECK_EQ(a[0].args.size(), 1);
 	CHECK_STR(a[0].args[0].c_str(), "again");
-	CHECK_STR(a[0].text.c_str(), "replaced");
 
 	CHECK_STR(a[1].name.c_str(), "hello4");
 	CHECK_EQ(a[1].timeout_s, 160);
 	CHECK_EQ(a[1].args.size(), 2);
 	CHECK_STR(a[1].args[0].c_str(), "step=10");
 	CHECK_STR(a[1].args[1].c_str(), "trace=1");
-	CHECK_STR(a[1].text.c_str(), "Probes; if the picture stops: reboot.");
 
-	CHECK_STR(a[2].text.c_str(), "text with | a bar | in it");   // CR dropped too
+	CHECK_EQ(a[2].args.size(), 1);
 	CHECK_STR(a[2].args[0].c_str(), "pd");
 
 	CHECK_STR(a[3].name.c_str(), "hello7");     // empty timeout: 120
@@ -50,7 +48,7 @@ void test_conf()
 	CHECK_STR(a[4].name.c_str(), "bad");
 	CHECK_STR(a[5].name.c_str(), "last");
 	CHECK_EQ(a[5].timeout_s, 7);
-	CHECK_STR(a[5].text.c_str(), "");
+	CHECK_EQ(a[5].args.size(), 0);
 
 	CHECK_EQ(parse_conf("").size(), 0);
 	CHECK_EQ(parse_conf("x|-5\n")[0].timeout_s, 120);
@@ -92,20 +90,19 @@ void test_discovery()
 	CHECK(!is_elf(txt, sizeof(txt)));
 
 	std::vector<AppConf> conf = parse_conf(
-		"hello5|540|pd|text\n"
-		"hello7|940||text\n"
-		"hello11|1860||Camera\n");
+		"hello5|540|pd\n"
+		"hello7|940\n"
+		"hello11|1860\n");
 	// found on the card (any order from readdir): newest first, described or
 	// not; equal times by name; a name only once
 	std::vector<AppConf> m = menu_apps({{"zeta", 100}, {"hello11", 300}, {"alpha", 100},
 	                                    {"hello5", 200}, {"alpha", 100}, {"new", 400}}, conf);
 	CHECK_EQ(m.size(), 5);
 	CHECK_STR(m[0].name.c_str(), "new");
-	CHECK_STR(m[0].text.c_str(), "");
 	CHECK_EQ(m[0].timeout_s, kDefaultTimeoutS);
 	CHECK_EQ(m[0].args.size(), 0);
 	CHECK_STR(m[1].name.c_str(), "hello11");    // before hello5, unlike apps.conf
-	CHECK_STR(m[1].text.c_str(), "Camera");
+	CHECK_EQ(m[1].timeout_s, 1860);
 	CHECK_STR(m[2].name.c_str(), "hello5");
 	CHECK_STR(m[2].args[0].c_str(), "pd");
 	CHECK_EQ(m[2].timeout_s, 540);

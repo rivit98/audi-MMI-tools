@@ -37,7 +37,7 @@ gradle, adb or gcc.
   the rest as C++), so `build/` has no `.o` files. That is expected.
 - `tests/`: host tests of the pure parts (protocol, parsing, stream planning, camera tracker).
   Put logic that doesn't touch car APIs in pure files/headers and test it here first.
-- `sd/`: `run.sh` (ksh: copies `bin/` to `/tmp`, starts the runner), `apps.conf` (name|timeout|args|text).
+- `sd/`: `run.sh` (ksh: copies `bin/` to `/tmp`, starts the runner), `apps.conf` (name|timeout|args).
 - `android/`: the "Audi streaming" phone app (Kotlin, package `mmi3g.audistreaming`).
 - `tools/`: desk tools (`aoa_host.py`, `ch5dump.py`, `sync_sd.sh`, Ghidra helpers).
 - Inputs that are not in git: the extracted firmware and openqnx source (the Makefile's `FW`,

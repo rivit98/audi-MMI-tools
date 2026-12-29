@@ -6,7 +6,7 @@
 //
 // The menu lists every ELF file in <sd>/apps/ by its file name: putting a
 // binary there installs it, nothing else to configure. Its apps.conf line,
-// if any, adds text, arguments and timeout (without one: no arguments, 1 h).
+// if any, adds arguments and a timeout (without one: no arguments, 1 h).
 // The newest file comes first, so a fresh build is at the top. A started app
 // is copied to /tmp/mmi_apps/ first, next to run.sh's copy of bin/ (FAT has
 // no exec bit, the card may be pulled while it runs, and the apps find the unit
@@ -350,19 +350,6 @@ u32 verdict_color(const std::string &v)
 	return C_BAD;
 }
 
-struct Wrap {
-	struct canvas *c;
-	int y, max_y;
-};
-
-void wrap_line(const char *line, int nbytes, void *arg)
-{
-	Wrap *w = static_cast<Wrap *>(arg);
-	if (w->y + font_small.h <= w->max_y)
-		text_draw(w->c, &font_small, kMargin, w->y, line, nbytes, C_DIM);
-	w->y += font_small.h + 3;
-}
-
 void draw(const runner::Menu &m)
 {
 	struct canvas *c = screen_canvas();
@@ -393,15 +380,11 @@ void draw(const runner::Menu &m)
 
 	const Item &sel = items[m.selected()];
 	std::string text;
-	if (sel.app.name.empty()) {
+	if (sel.app.name.empty())
 		text = "Give the screen back to the MMI and end the run.";
-	} else {
-		if (!sel.verdict.empty())
-			text = "Last run: " + sel.verdict + ", " + sel.detail + "\n";
-		text += sel.app.text;
-	}
-	Wrap w{c, kTextY, c->h - 36};
-	text_wrap(text.c_str(), (c->w - 2 * kMargin) / font_small.w, wrap_line, &w);
+	else if (!sel.verdict.empty())
+		text = "Last run: " + sel.verdict + ", " + sel.detail;
+	text_draw(c, &font_small, kMargin, kTextY, text.c_str(), -1, C_DIM);
 
 	canvas_fill(c, 0, c->h - 32, c->w, 32, C_BAR);
 	text_draw(c, &font_small, kMargin, c->h - 24, status.c_str(), -1, C_TEXT);

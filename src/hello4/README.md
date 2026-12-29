@@ -10,7 +10,8 @@ back with `glReadPixels`, then 3D scenes and a triangle-rate stress test.
 
 ## Verifies
 
-- Probes: clear, depth, culling, perspective, lighting, texture, fog, blend, stencil.
+- Probes: clear, depth, culling, perspective, lighting, texture, fog, blend, stencil
+  (the squares top right: green = pass, red = fail, grey = skip).
 - Scenes: two cubes, lit torus, fogged world.
 - Triangle rate with 1–12 lit tori, and free RAM over time (driver leaks).
 
@@ -24,7 +25,9 @@ back with `glReadPixels`, then 3D scenes and a triangle-rate stress test.
 
 **Doesn't work**
 - 16 tori or more freeze the whole unit (8 froze it once too); 12 is the
-  largest step that always passed.
+  largest step that always passed. Nothing on screen says so: if the picture
+  stops for more than 30 s, reboot the MMI (MENU + rotary knob + top-right
+  soft key).
 - No buffer objects (`glBindBuffer` not exported): client-side arrays only.
 
 Details: [docs/gpu-results.md](../../docs/gpu-results.md).

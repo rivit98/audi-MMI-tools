@@ -25,16 +25,16 @@ library.
   `[A-Za-z0-9_.-]` are skipped, with a line in `runner.log`.
 - Each line is the app's file name (Terminus 12×24), its last verdict on
   the right.
-- An `apps.conf` line (`name|timeout s|arguments|text`) is optional. It
-  gives the app its text, arguments and timeout. Without one: no arguments,
+- An `apps.conf` line (`name|timeout s|arguments`) is optional. It
+  gives the app its arguments and timeout. Without one: no arguments,
   a 1 h timeout (apps end themselves; quit's watchdog).
 - Newest file first (its modification time on the card), so a newly built or
   added app is at the top. `make sd` and `tools/sync_sd.sh` keep the build
   times; when copying by hand use `cp -p`, or the copy counts as new. Equal
   times (FAT keeps them to 2 s) go by name.
 - Eight lines at a time; the list scrolls with the selection.
-- Under the list: the selected app's last run (verdict, exit, seconds) and
-  its `apps.conf` text (what to do).
+- Under the list: the selected app's last run (verdict, exit, seconds).
+  What to do in a test, the app itself says on screen.
 - Main knob clockwise moves down, anticlockwise up, by the detents turned;
   it wraps around at either end (down from the last line is the first). A main knob press runs the selected app.
 - The last line, **Leave the menu**, gives the screen back to the MMI and
