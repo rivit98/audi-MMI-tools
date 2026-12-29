@@ -71,7 +71,7 @@ aasdk's source (opencardev/aasdk) where android_auto relies on them.
 |---|---|---|
 | AOA transport | **Built** | `common/aoa_host.cpp`: audi_stream_receiver's AOA host as a byte pipe, with the Android Auto strings (manufacturer `Android`, model `Android Auto`). USB speed of the host port not checked. |
 | Frame layer, control channel | **Built** | C++ (`frame.h`, `session.cpp`), host-tested against a fake phone. |
-| TLS 1.2 client | **Built** | mbedTLS 3.6 compiled for the unit (no TLS library on it [repo]). The unit has no `/dev/random`: entropy from cycle-counter jitter. Handshake 300–370 ms on the SH-4, with AES suites offered too (the phone then picks `ECDHE-RSA-AES-128-GCM-SHA256`) [repo]. Only ChaCha20-Poly1305 is built in now ([README](../src/android_auto/README.md)): not yet on the car. |
+| TLS 1.2 client | **Built** | mbedTLS 3.6 compiled for the unit (no TLS library on it [repo]). The unit has no `/dev/random`: entropy from cycle-counter jitter. Handshake 300–390 ms on the SH-4 [repo]. Only ChaCha20-Poly1305 is built in, and the phone accepts it; with AES suites offered too it picks `ECDHE-RSA-AES-128-GCM-SHA256`, which costs more CPU ([README](../src/android_auto/README.md)). |
 | HU certificate + key | Fetched at build time | aasdk's `cert/headunit.crt` (issued by "Google Automotive Link" to JVC Kenwood, valid to 2045) + key, not in the repo. Its dates carry a `-0700` offset mbedTLS refuses without a one-line patch. The current app accepts it (section 7). |
 | Protobuf messages | **Built** | Written and read by hand (`src/common/pb.h`), about 30 messages; no generator. |
 | Input | Partly | The MMI has no touchscreen. Advertise rotary + D-pad. Knob detents and presses are decoded from `/dev/ipc/ch8` [repo]; every button is named (src/common/buttons/README.md); the knob has no push directions on ch8. Declaring no touch screen gives the non-touch layout (focus ring; Maps swaps zoom / recenter for knob ± zoom and pan buttons, none go away), seen on the desk; the app declares a touch screen. |
@@ -202,7 +202,7 @@ Android Auto's stream needs on top of the phone app's:
   camera showed a garbage band on the right (rear-camera.md §9).
 - **On the car** [repo: two runs, 4 min and 1 min, Redmi Note 8 Pro]:
   - 800x480 Baseline L3.1 at ~30 fps on screen; lag median ~345 ms
-    (MMI side), CPU: app 30–40 %, the unit ~80 %.
+    (MMI side).
   - The start always costs one catch-up: io-media starts reading ~1 s after
     the first frames, so ~35–40 frames are refused and an IDR is asked for;
     the first 10 s have a lag max of ~2.4 s.

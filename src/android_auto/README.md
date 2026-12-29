@@ -103,7 +103,11 @@ Before the video, and after it, the MMI shows a status page.
 - **TLS** ([tls.cpp](tls.cpp)): mbedTLS client with aasdk's certificate. Its
   only cipher is ChaCha20-Poly1305; AES isn't in the build. The SH-4A has no
   AES instructions, and AES-GCM in C works on tables, ChaCha20-Poly1305 on
-  32-bit arithmetic only, so it should cost less [inferred: not measured].
+  32-bit arithmetic only. At ~30 fps the session thread, which decrypts,
+  takes ~12 % CPU with it and 24–27 % in the AES-128-GCM builds; the rest of
+  the app is the same (~10 %). The builds differ in more than the cipher
+  (mbedTLS configuration, ack holding), so the cipher's own share is
+  [inferred].
   HMAC-DRBG (SHA-256) is seeded straight from `/dev/urandom` + cycle-counter jitter
   (the unit has no `/dev/random`; `mbedtls_entropy_func` fails with
   `-0x003c`). [utctime-offset.patch](../common/mbedtls/utctime-offset.patch)
@@ -112,9 +116,10 @@ Before the video, and after it, the MMI shows a status page.
 ## Results
 
 **Works**
-- Connects on the car (Redmi Note 8 Pro): all 7 channels open, TLS in ~300–370 ms.
+- Connects on the car (Redmi Note 8 Pro): all 7 channels open, TLS in
+  ~300–390 ms, with ChaCha20-Poly1305 as the only cipher.
 - Android Auto's 800×480 on screen (native 800) at ~30 fps, lag median
-  ~345 ms (MMI side). CPU: app 30–40 %, the unit ~80 %.
+  ~345 ms (MMI side). CPU: app ~22 %, the unit ~63 %.
 - The IDR request: the phone sends an IDR 0.7–1.0 s after it.
 - 160 KB frames at 30 fps: io-media 0–1 frames behind. Every start has a
   catch-up (io-media starts reading late).
@@ -135,9 +140,6 @@ Before the video, and after it, the MMI shows a status page.
   location setting on).
 
 **Built, not yet on the car**
-- ChaCha20-Poly1305 as the only cipher: that this phone accepts it (one did
-  with the head unit of another MMI 3G project), and what it saves against
-  AES-GCM (`cpu:` lines).
 - Recovery from lost USB data, and opening the link again after a failed
   session.
 - The AOA handshake right after the media launcher instead of 4 s after
