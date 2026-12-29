@@ -10,11 +10,11 @@ import kotlin.math.roundToInt
  * - 800x480 (5:3), no margins (not in [MODES], kept for the geometry):
  *   [GlScaler] would scale the whole frame 0.9 both ways into the MMI's
  *   720x432, Android Auto's bar at the bottom included.
- * - 16:9 sizes, no margins: Android Auto draws its bar as a rail on the
- *   left, [RAIL_DP] wide (measured: 59 of 720 columns at 1280x720 / 210 dpi
- *   and at 1920x1080 / 315 dpi). The rail is left out and the rest (1175x720
- *   at 1280x720) is scaled into 720x432, about 2% wider than its shape: the
- *   UI is the same size on the MMI as at 800x480.
+ * - 1280x720 (16:9), no margins: Android Auto draws its bar as a rail on
+ *   the left, [RAIL_DP] wide (measured: 59 of 720 columns at 210 dpi). The
+ *   rail is left out and the rest (1175x720) is scaled into 720x432, about
+ *   2% wider than its shape: the UI is the same size on the MMI as at
+ *   800x480.
  * - "800x480 1:1": margins 10 / 16 with ui_config. Android Auto lays its UI
  *   out in the top-left 790x464 (wide enough for the rail instead of the
  *   bar) and leaves the rest black; the map card right of the 70 px rail is
@@ -51,7 +51,7 @@ object AaGeometry {
     /** In the order of the "Video size" list (strings.xml aa_video_sizes); the
      * first is the default. Plain 800x480 is not offered: its bar at the
      * bottom takes part of the MMI's picture, 16:9 leaves its rail out. */
-    val MODES = listOf(Mode(1280, 720), Mode(1920, 1080), Mode(800, 480, 10, 16))
+    val MODES = listOf(Mode(1280, 720), Mode(800, 480, 10, 16))
     private const val BASE_H = 480
     /** UI sizes in percent, in the order of the "UI size" list (strings.xml
      * aa_ui_sizes); 100 is the default (140 dpi at 800x480). */

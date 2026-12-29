@@ -8,16 +8,14 @@ import kotlin.math.abs
 class AaGeometryTest {
     private val m800 = AaGeometry.Mode(800, 480)        // not offered, geometry kept
     private val m720 = AaGeometry.MODES[0]
-    private val m1080 = AaGeometry.MODES[1]
-    private val m1to1 = AaGeometry.MODES[2]
+    private val m1to1 = AaGeometry.MODES[1]
 
     @Test
     fun modesAndTheirDpi() {
-        assertEquals(listOf("1280x720", "1920x1080", "800x480 1:1"), AaGeometry.MODES.map { it.toString() })
+        assertEquals(listOf("1280x720", "800x480 1:1"), AaGeometry.MODES.map { it.toString() })
         assertEquals(140, m800.dpi)
         assertEquals(140, m1to1.dpi)
         assertEquals(210, m720.dpi)
-        assertEquals(315, m1080.dpi)
     }
 
     @Test
@@ -51,17 +49,14 @@ class AaGeometryTest {
     @Test
     fun railIsMeasuredWidth() {
         assertEquals(0, m800.rail)
-        // 59 of 720 columns on the desk: 104.9 and 157.3 px
+        // 59 of 720 columns on the desk: 104.9 px
         assertEquals(105, m720.rail)
-        assertEquals(158, m1080.rail)
     }
 
     @Test
     fun sixteenNineLeavesTheRailOutAndFills() {
         val g = AaGeometry.geometry(m720, 720, 432)
         assertEquals(FrameGeometry(1280, 720, 105, 0, 720, 432, 1, 1175, 720), g)
-        assertEquals(FrameGeometry(1920, 1080, 158, 0, 720, 432, 1, 1762, 1080),
-            AaGeometry.geometry(m1080, 720, 432))
         // u from the rail's edge to the right edge, v the whole height
         val q = GlBox.quadTex(g)
         assertEquals(105f / 1280, q[0], 1e-6f)
@@ -85,7 +80,7 @@ class AaGeometryTest {
         assertEquals(70f / 800, q[0], 1e-6f)
         assertEquals(790f / 800, q[2], 1e-6f)
         // the other modes keep the scaled 720x432 picture, no margins
-        for (m in listOf(m800, m720, m1080)) {
+        for (m in listOf(m800, m720)) {
             assertTrue(!m.oneToOne)
             assertEquals(720 to 432, m.picW to m.picH)
         }
@@ -110,8 +105,8 @@ class AaGeometryTest {
         assertEquals(400 to 240, AaGeometry.touch(800f, 480f, 1600, 960, m800))
         // the preview at the MMI's 720x432: 0.9 -> 1/0.9
         assertEquals(400 to 240, AaGeometry.touch(360f, 216f, 720, 432, m800))
-        // a 1080x608 preview of 1920x1080
-        assertEquals(960 to 540, AaGeometry.touch(540f, 304f, 1080, 608, m1080))
+        // a 1080x608 preview of 1280x720
+        assertEquals(640 to 360, AaGeometry.touch(540f, 304f, 1080, 608, m720))
         assertEquals(0 to 0, AaGeometry.touch(-5f, -5f, 1600, 960, m800))
         assertEquals(799 to 479, AaGeometry.touch(1600f, 960f, 1600, 960, m800))
         assertEquals(0 to 0, AaGeometry.touch(10f, 10f, 0, 0, m800))

@@ -16,7 +16,7 @@
     <string name="aa_how_to">Once, on the phone: open Android Auto\'s settings (button above), tap Version at the bottom about ten times until developer settings are on, then in the menu (three dots) tap Start head unit server. This app connects to it and the MMI shows Android Auto.\n\nTouch the picture above to use Android Auto. Music and navigation sound stay on the phone (Bluetooth to the car).</string>
     <string name="aa_video_size">Video size</string>
     <string name="info_aa_video_size_title">Video size</string>
-    <string name="info_aa_video_size">The picture size Android Auto draws. The app scales it to the MMI\'s 720x432 (or copies it, 1:1).\n\n1280x720 (default) and 1920x1080 (16:9): Android Auto puts its bar in a rail on the left. The MMI shows everything except the rail, filling its screen; the picture here keeps the rail, so tap home, apps and the mic here. Android Auto draws more pixels for the same layout, so text can be sharper. 1920x1080 works the phone harder.\n\n800x480 1:1 (test): Android Auto lays its UI out for the MMI\'s 720x464 with the rail on the left, and the app copies that part pixel for pixel: no scaling, sharpest text, a full-width map with no bar. If it misbehaves, pick another size.\n\nA new size makes Android Auto reconnect (about 2 seconds).</string>
+    <string name="info_aa_video_size">The picture size Android Auto draws. The app scales it to the MMI\'s 720x432 (or copies it, 1:1).\n\n1280x720 (default, 16:9): Android Auto puts its bar in a rail on the left. The MMI shows everything except the rail, filling its screen; the picture here keeps the rail, so tap home, apps and the mic here. Android Auto draws more pixels for the same layout, so text can be sharper.\n\n800x480 1:1 (test): Android Auto lays its UI out for the MMI\'s 720x464 with the rail on the left, and the app copies that part pixel for pixel: no scaling, sharpest text, a full-width map with no bar. If it misbehaves, pick another size.\n\nA new size makes Android Auto reconnect (about 2 seconds).</string>
     <string name="aa_ui_size">UI size</string>
     <string name="info_aa_ui_size_title">UI size</string>
     <string name="info_aa_ui_size">How big Android Auto draws its buttons and text. The app asks Android Auto for a lower density (dpi), so it fits more of its layout into the same picture: 80% shows 25% more map in each direction, with smaller buttons.
@@ -49,7 +49,6 @@ A new UI size makes Android Auto reconnect (about 2 seconds).</string>
     <!-- in the order of AaGeometry.MODES -->
     <string-array name="aa_video_sizes">
         <item>1280x720 (rail left, not on the MMI)</item>
-        <item>1920x1080 (rail left, not on the MMI)</item>
         <item>800x480 1:1 (720x464, no scaling)</item>
     </string-array>
     <!-- in the order of AaGeometry.UI_SCALES -->
