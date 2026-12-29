@@ -6,12 +6,12 @@
 //
 // The menu lists every ELF file in <sd>/apps/ by its file name: putting a
 // binary there installs it, nothing else to configure. Its apps.conf line,
-// if any, adds text, arguments and timeout, and puts it in apps.conf's order
-// (the others follow by name, with no arguments and a 1 h timeout). A started
-// app is copied to /tmp/mmi_apps/ first, next to run.sh's copy of bin/
-// (FAT has no exec bit, the card may be pulled while it runs, and the apps
-// find the unit tools next to themselves). Input: src/common/buttons (Hub
-// fed by ipc.h's ch8 reader, EventQueue).
+// if any, adds text, arguments and timeout (without one: no arguments, 1 h).
+// The newest file comes first, so a fresh build is at the top. A started app
+// is copied to /tmp/mmi_apps/ first, next to run.sh's copy of bin/ (FAT has
+// no exec bit, the card may be pulled while it runs, and the apps find the unit
+// tools next to themselves). Input: src/common/buttons (Hub fed by ipc.h's
+// ch8 reader, EventQueue).
 //
 // Apps are started with QNX's spawn(), not fork + exec, system() or ksh
 // (README.md: why). The runner closes its screen first and opens it again
@@ -116,13 +116,13 @@ void append_file(const std::string &path, const std::string &text)
 }
 
 // The ELF files in dir whose names valid_name() accepts.
-std::vector<std::string> find_apps(const std::string &dir)
+std::vector<runner::AppFile> find_apps(const std::string &dir)
 {
-	std::vector<std::string> names;
+	std::vector<runner::AppFile> files;
 	DIR *d = opendir(dir.c_str());
 	if (!d) {
 		log_msg("apps: %s: %s", dir.c_str(), std::strerror(errno));
-		return names;
+		return files;
 	}
 	while (struct dirent *de = readdir(d)) {
 		std::string name = de->d_name, path = dir + "/" + name;
@@ -142,10 +142,10 @@ std::vector<std::string> find_apps(const std::string &dir)
 			log_msg("apps: %s: name not [A-Za-z0-9_.-], skipped", name.c_str());
 			continue;
 		}
-		names.push_back(name);
+		files.push_back({name, (i64)st.st_mtime});
 	}
 	closedir(d);
-	return names;
+	return files;
 }
 
 // Copy an app from the card to dst, mode 755. false (errno set) if it failed.
@@ -521,7 +521,7 @@ int main(int argc, char *argv[])
 	hub.listen();
 	camera::start();
 
-	std::vector<std::string> found = find_apps(sd + "/" + runner::kAppsDir);
+	std::vector<runner::AppFile> found = find_apps(sd + "/" + runner::kAppsDir);
 	std::vector<runner::AppConf> conf = runner::parse_conf(read_file(sd + "/apps.conf"));
 	for (const runner::AppConf &a : runner::menu_apps(found, conf)) {
 		if (a.name == kSelf)

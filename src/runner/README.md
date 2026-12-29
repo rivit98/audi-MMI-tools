@@ -26,9 +26,12 @@ library.
 - Each line is the app's file name (Terminus 12×24), its last verdict on
   the right.
 - An `apps.conf` line (`name|timeout s|arguments|text`) is optional. It
-  gives the app its text, arguments and timeout, and puts it in
-  `apps.conf`'s order. Apps without one follow by name: no arguments, a 1 h
-  timeout (apps end themselves; quit's watchdog).
+  gives the app its text, arguments and timeout. Without one: no arguments,
+  a 1 h timeout (apps end themselves; quit's watchdog).
+- Newest file first (its modification time on the card), so a newly built or
+  added app is at the top. `make sd` and `tools/sync_sd.sh` keep the build
+  times; when copying by hand use `cp -p`, or the copy counts as new. Equal
+  times (FAT keeps them to 2 s) go by name.
 - Eight lines at a time; the list scrolls with the selection.
 - Under the list: the selected app's last run (verdict, exit, seconds) and
   its `apps.conf` text (what to do).

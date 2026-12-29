@@ -95,22 +95,25 @@ void test_discovery()
 		"hello5|540|pd|text\n"
 		"hello7|940||text\n"
 		"hello11|1860||Camera\n");
-	// found on the card: two described, two not (any order from readdir)
-	std::vector<AppConf> m = menu_apps({"zeta", "hello11", "alpha", "hello5", "alpha"}, conf);
-	CHECK_EQ(m.size(), 4);
-	CHECK_STR(m[0].name.c_str(), "hello5");     // apps.conf's order first
-	CHECK_STR(m[0].args[0].c_str(), "pd");
-	CHECK_EQ(m[0].timeout_s, 540);
-	CHECK_STR(m[1].name.c_str(), "hello11");
+	// found on the card (any order from readdir): newest first, described or
+	// not; equal times by name; a name only once
+	std::vector<AppConf> m = menu_apps({{"zeta", 100}, {"hello11", 300}, {"alpha", 100},
+	                                    {"hello5", 200}, {"alpha", 100}, {"new", 400}}, conf);
+	CHECK_EQ(m.size(), 5);
+	CHECK_STR(m[0].name.c_str(), "new");
+	CHECK_STR(m[0].text.c_str(), "");
+	CHECK_EQ(m[0].timeout_s, kDefaultTimeoutS);
+	CHECK_EQ(m[0].args.size(), 0);
+	CHECK_STR(m[1].name.c_str(), "hello11");    // before hello5, unlike apps.conf
 	CHECK_STR(m[1].text.c_str(), "Camera");
-	CHECK_STR(m[2].name.c_str(), "alpha");      // then the rest by name, once
-	CHECK_STR(m[2].text.c_str(), "");
-	CHECK_EQ(m[2].timeout_s, kDefaultTimeoutS);
-	CHECK_EQ(m[2].args.size(), 0);
-	CHECK_STR(m[3].name.c_str(), "zeta");
+	CHECK_STR(m[2].name.c_str(), "hello5");
+	CHECK_STR(m[2].args[0].c_str(), "pd");
+	CHECK_EQ(m[2].timeout_s, 540);
+	CHECK_STR(m[3].name.c_str(), "alpha");
+	CHECK_STR(m[4].name.c_str(), "zeta");
 	// hello7 is described but not on the card: not listed
 	CHECK_EQ(menu_apps({}, conf).size(), 0);
-	CHECK_EQ(menu_apps({"x"}, {}).size(), 1);
+	CHECK_EQ(menu_apps({{"x", 0}}, {}).size(), 1);
 }
 
 buttons::Event turn(int detents)

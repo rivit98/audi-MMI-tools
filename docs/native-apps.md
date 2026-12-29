@@ -26,7 +26,7 @@ tools/sync_sd.sh /media/$USER/CARD  # rsync build/sd/ to the card (changes only,
 # boot the MMI fully, insert into SD slot 1
 ```
 
-The card starts the runner, a menu of every app in `apps/` by file name
+The card starts the runner, a menu of every app in `apps/`, newest first
 (main knob: choose, press: run). Everything the run writes comes back in
 `var/` on the card. If the screen
 freezes, reboot the MMI: hold **MENU + rotary knob + top-right soft key**.

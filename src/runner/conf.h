@@ -37,10 +37,17 @@ bool valid_name(const std::string &name);
 // An ELF file starts with 7f 'E' 'L' 'F'.
 bool is_elf(const u8 *head, usize n);
 
+// A file found in apps/: its name and modification time (st_mtime).
+struct AppFile {
+	std::string name;
+	i64 mtime;
+};
+
 // The menu: the apps found (files), described by their apps.conf line when
 // there is one (timeout, arguments, text), else name only with
-// kDefaultTimeoutS. apps.conf's order first, then the rest by name.
-std::vector<AppConf> menu_apps(const std::vector<std::string> &files,
+// kDefaultTimeoutS. Newest file first, so a fresh build is at the top; equal
+// times (FAT keeps them to 2 s) by name.
+std::vector<AppConf> menu_apps(std::vector<AppFile> files,
                                const std::vector<AppConf> &conf);
 
 // The verdicts. rc: the exit code, or 128 + the signal.

@@ -96,26 +96,25 @@ bool is_elf(const u8 *head, usize n)
 	return n >= 4 && head[0] == 0x7f && head[1] == 'E' && head[2] == 'L' && head[3] == 'F';
 }
 
-std::vector<AppConf> menu_apps(const std::vector<std::string> &files,
+std::vector<AppConf> menu_apps(std::vector<AppFile> files,
                                const std::vector<AppConf> &conf)
 {
 	std::vector<AppConf> out;
-	std::vector<std::string> rest;
 
-	for (const AppConf &c : conf)
-		if (std::find(files.begin(), files.end(), c.name) != files.end())
-			out.push_back(c);
-	for (const std::string &f : files) {
-		bool known = false;
-		for (const AppConf &a : out)
-			known = known || a.name == f;
-		if (!known && std::find(rest.begin(), rest.end(), f) == rest.end())
-			rest.push_back(f);
-	}
-	std::sort(rest.begin(), rest.end());
-	for (const std::string &f : rest) {
+	std::sort(files.begin(), files.end(), [](const AppFile &a, const AppFile &b) {
+		return a.mtime != b.mtime ? a.mtime > b.mtime : a.name < b.name;
+	});
+	for (const AppFile &f : files) {
+		auto named = [&f](const AppConf &a) { return a.name == f.name; };
+		if (std::any_of(out.begin(), out.end(), named))
+			continue;
+		auto c = std::find_if(conf.begin(), conf.end(), named);
+		if (c != conf.end()) {
+			out.push_back(*c);
+			continue;
+		}
 		AppConf a;
-		a.name = f;
+		a.name = f.name;
 		a.timeout_s = kDefaultTimeoutS;
 		out.push_back(a);
 	}
