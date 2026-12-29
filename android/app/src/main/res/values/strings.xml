@@ -38,14 +38,6 @@ A new UI size makes Android Auto reconnect (about 2 seconds).</string>
         <item>Day</item>
         <item>Night</item>
     </string-array>
-    <string name="deint">Lines</string>
-    <string name="info_deint_title">Lines (deinterlacing)</string>
-    <string name="info_deint">How the MMI builds its picture from the video chip\'s signal, which carries every frame as two halves: the even lines, then the odd lines.\n\nWeave (default): both halves together, all 480 lines. The sharpest small text. If the two halves come from different frames while the map moves, moving edges can look combed or jump back and forth.\n\nOdd only: one half, each line shown twice. Half the vertical detail (text a little softer), but a moving picture can\'t mix two frames.\n\nA change applies at once, without restarting the stream. Turning the MMI\'s main knob also switches it while the picture plays.</string>
-    <!-- in the order of Streaming.Deint -->
-    <string-array name="deint_modes">
-        <item>Weave: all lines (sharp)</item>
-        <item>Odd only: half the lines</item>
-    </string-array>
     <!-- in the order of AaGeometry.MODES -->
     <string-array name="aa_video_sizes">
         <item>1280x720 (rail left, not on the MMI)</item>

@@ -436,9 +436,9 @@ The HMI's own sequence for VP 1 (slog at boot) also sets an input viewport
 (x 6, width 708, height 480), input dimensions 720×480 and `WEAVE`
 deinterlacing before enabling. None of these are needed for a correct
 picture. Those devctls are available if a stream needs them (§7.3 table).
-The receiver sets `WEAVE` by default (the HMI's own value from boot and
-every camera session); the phone app's "Lines" setting, `deint=odd` or the
-main knob switches it to `ODD ONLY` (audi_stream_receiver/README.md). `WEAVE` and `ODD ONLY` both give sharp, still
+The receiver always sets `WEAVE` (the HMI's own value from boot and
+every camera session). On the car `ODD ONLY` looks the same and costs the
+same CPU and lag [confirmed]. `WEAVE` and `ODD ONLY` both give sharp, still
 text on the phone's progressive picture [confirmed]. `WEAVE` keeps all 480
 lines; both fields come from the same progressive frame, so there is no
 combing. `ODD ONLY` keeps one field and doubles each line, so half the
@@ -973,9 +973,9 @@ bits [inferred]; 2.5 Mbit/s could blur text. Higher rates cost bigger IDRs, fram
   alternately 2 and 3 refreshes. (3) `WEAVE` pairs two fields; if they come
   from different decoded frames, moving edges comb and seem to jump back.
   A stream at 30 fps (NTSC table, no drop on the phone) removes (1) and
-  (2); `ODD ONLY` instead of `WEAVE` removes (3) (the app's "Lines"
-  setting or the receiver's main knob switches them during a stream;
-  built, not yet compared on the car).
+  (2); `ODD ONLY` instead of `WEAVE` removes (3), but makes
+  no visible difference on the car [confirmed], so (3) is
+  unlikely to be the main cause [inferred].
 - Whether the video displayable can be shown 1:1 (720×432 centred, no
   VCAP resample) instead of scaled to 800×480.
 - Whether a 720×480 anamorphic stream (§7.14) looks better than 720×432.

@@ -288,7 +288,6 @@ private:
 	u32 fail_status_ = 0;            // URB status that broke it
 
 	bool             hello_seen_ = false; // usbd thread
-	std::string      deint_seen_;         // usbd thread: the phone's last deint= value
 	std::atomic<int> rx_frames_{0};
 };
 
@@ -428,19 +427,9 @@ void Link::on_frame(u8 type, const u8 *p, unsigned n)
 		if (!hello_seen_)
 			set_peer(kPhoneApp, sizeof(kPhoneApp) - 1);
 		break;
-	case proto::kStreamSettings: {
+	case proto::kStreamSettings:
 		log_text("rx STREAM_SETTINGS", p, n);
-		// the app's deinterlacing setting, when it changes (the knob may
-		// have switched the picture since the last one)
-		std::string d;
-		if (proto::setting_value(p, n, "deint", d) && d != deint_seen_ && (d == "weave" || d == "odd")) {
-			deint_seen_ = d;
-			vout::Mode m = d == "odd" ? vout::Mode::OddOnly : vout::Mode::Weave;
-			log_msg("phone: picture mode %s", vout::mode_name(m));
-			hwvideo::set_picture_mode(m);
-		}
 		break;
-	}
 	default:
 		log_msg("rx unknown frame type 0x%02x, %u bytes, ignored", type, n);
 		break;

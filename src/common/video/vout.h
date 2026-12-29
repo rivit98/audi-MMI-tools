@@ -7,15 +7,16 @@
 
 namespace vout {
 
-// VCAP 0's field mode (dev-videoctrl also has BOB, of no use: text flickers).
+// VCAP 0's field mode (dev-videoctrl also has BOB, which makes text flicker,
+// and ODD ONLY, half the lines and no visible gain).
 // Keep leaves it as it is.
-enum class Mode { Keep, Weave, OddOnly };
+enum class Mode { Keep, Weave };
 const char *mode_name(Mode m);
 
-// Set the mode, if it isn't that already. Keep after another mode goes back
-// to WEAVE, the HMI's value for the rear camera: the HMI trusts its cache and
-// may not send it again (docs/rear-camera.md). Not while camera::active():
-// the camera has just set WEAVE itself.
+// Set the mode, if it isn't that already. Keep after WEAVE sends WEAVE again,
+// the HMI's value for the rear camera: the HMI trusts its cache and may not
+// send it again (docs/rear-camera.md). Not while camera::active(): the camera
+// has just set WEAVE itself.
 int set_mode(Mode m);
 
 // Register + show the video displayable (cid 41, flags 0x101), set the mode

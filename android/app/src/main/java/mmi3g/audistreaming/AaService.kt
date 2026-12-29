@@ -523,8 +523,7 @@ class AaService : Service() {
     }
 
     /** STREAM_SETTINGS to the link when a stream starts on it or a setting
-     * changes: the MMI logs them and acts on deint= (its deinterlacing, no
-     * restart); up= (ms since the phone booted) lines its log up with ours. */
+     * changes: the MMI only logs them; up= (ms since the phone booted) lines its log up with ours. */
     private fun sendSettings() {
         val link = Streaming.link ?: return
         val e = mmi.enc ?: return
@@ -532,7 +531,6 @@ class AaService : Service() {
         val text = "mode=aa video=${sessionMode.w}x${sessionMode.h}${if (sessionMode.oneToOne) "_1:1" else ""} " +
             "pic=${e.w}x${e.h} max_fps=${Streaming.maxFps} bit_rate_kbit=${e.bitRate / 1000} " +
             "keep_screen_on=${if (Streaming.keepScreenOn) 1 else 0} " +
-            "deint=${Streaming.deint.wire} " +
             "frame_kb=${mmi.frameBytes / 1024} android=${Build.VERSION.SDK_INT}"
         if (link === settingsLink && text == settingsSent) return
         settingsLink = link

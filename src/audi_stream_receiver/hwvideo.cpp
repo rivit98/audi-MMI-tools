@@ -107,8 +107,6 @@ bool video_held = false;                // hw thread: the picture left on for th
 constexpr unsigned kKeepScreenMs = 5000;
 constexpr unsigned kEndMarginMs = 3000;  // restart this long before io-media's clock ends the stream
 camera::Takeover takeover;              // hw thread: the rear camera took the picture
-vout::Mode shown_mode = vout::Mode::Keep;   // hw thread: the mode of the picture shown
-std::atomic<u8> wanted_mode{(u8)vout::Mode::Weave}; // set_picture_mode()
 
 // How a stream ends. /dev/videoctrl (VCAP 0) is shared with the HMI's rear
 // camera (docs/rear-camera.md §9): an app that sets VP1, or disables it, while
@@ -195,7 +193,7 @@ void follow_camera(bool have_picture)
 	switch (a) {
 	case Action::Retake:
 		log_msg("h264: the rear camera has gone: the picture comes back");
-		vout::retake(shown_mode);
+		vout::retake(vout::Mode::Weave);
 		break;
 	case Action::ShowAgain:
 		vout::show_again();
@@ -287,9 +285,8 @@ void setup(const std::vector<u8> &payload)
 	std::snprintf(g, sizeof(g), "audi_stream_%d_%u", (int)getpid(), ++graphs);
 	o.graph = g;
 	o.video_on_already = video_held;
-	o.vcap_mode = (vout::Mode)wanted_mode.load();
+	o.vcap_mode = vout::Mode::Weave;
 	o.may_show = [] { return screen_free.load(); };
-	shown_mode = o.vcap_mode;
 
 	h264::Sps sps;
 	std::string err = h264::parse_sps(o.cfg.sps.data(), o.cfg.sps.size(), sps);
@@ -536,14 +533,6 @@ void run()
 
 		HwStream *h = hw.get();          // only this thread changes hw
 		follow_camera(h != nullptr ? h->video_on() : video_held);
-		// a new deinterlacing on the picture we show (not the camera's)
-		vout::Mode want = (vout::Mode)wanted_mode.load();
-		if (want != shown_mode && h != nullptr && h->video_on() && !takeover.taken() &&
-		    camera::clear()) {
-			int rc = vout::set_mode(want);
-			log_msg("h264: picture mode %s: %s", vout::mode_name(want), rc == 0 ? "set" : "FAILED");
-			shown_mode = want;
-		}
 		if (h == nullptr && is_active && log_ms() - kept_since > kKeepScreenMs) {
 			log_msg("h264: no new stream after %u s: the screen goes back", kKeepScreenMs / 1000);
 			release_held_video(true);
@@ -717,16 +706,6 @@ std::array<u8, proto::kVideoCapsLen> caps(unsigned screen_w, unsigned screen_h)
 void set_data_gap_mib(unsigned mib)
 {
 	data_gap = (u32)mib << 20;
-}
-
-void set_picture_mode(vout::Mode m)
-{
-	wanted_mode = (u8)(m == vout::Mode::OddOnly ? vout::Mode::OddOnly : vout::Mode::Weave);
-}
-
-vout::Mode picture_mode()
-{
-	return (vout::Mode)wanted_mode.load();
 }
 
 void start()

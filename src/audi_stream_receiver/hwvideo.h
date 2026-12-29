@@ -43,13 +43,6 @@ std::array<u8, proto::kVideoCapsLen> caps(unsigned screen_w, unsigned screen_h);
 // frame 0 that many MiB into the file (at most 1000); fewer frames fit
 // before 2 GiB, so the streams start again sooner. 0 = off.
 void set_data_gap_mib(unsigned mib);
-// VCAP 0's deinterlacing for the phone's picture: Weave (default: both
-// fields, all 480 lines) or OddOnly (one field, each line doubled: half the
-// vertical detail, but no field pairs from two different frames). Any
-// thread; a playing picture switches within ~20 ms (never while the rear
-// camera has VCAP 0), the next stream starts with it.
-void set_picture_mode(vout::Mode m);
-vout::Mode picture_mode();
 void start();
 void shutdown();
 

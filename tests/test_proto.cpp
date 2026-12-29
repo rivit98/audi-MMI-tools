@@ -381,26 +381,6 @@ static void test_ack_big_count(void)
 	CHECK_EQ(b.take().total(), 0);
 }
 
-static void test_setting_value(void)
-{
-	const char *t = "up=123 mode=aa deint=odd max_fps=25 deintx=1 x=";
-	const u8 *p = (const u8 *)t;
-	unsigned n = (unsigned)strlen(t);
-	std::string v;
-	CHECK(proto::setting_value(p, n, "deint", v));
-	CHECK(v == "odd");
-	CHECK(proto::setting_value(p, n, "up", v));
-	CHECK(v == "123");
-	CHECK(proto::setting_value(p, n, "max_fps", v));
-	CHECK(v == "25");
-	CHECK(!proto::setting_value(p, n, "dein", v));
-	CHECK(!proto::setting_value(p, n, "fps", v));
-	CHECK(!proto::setting_value(p, n, "x", v));     // "x=" has no value: kept out
-	CHECK(!proto::setting_value(p, 0, "up", v));
-	CHECK(proto::setting_value(p, 10, "up", v));    // cut short: up=123 mode
-	CHECK(v == "123");
-}
-
 int main(void)
 {
 	test_u32_le();
@@ -418,7 +398,6 @@ int main(void)
 	test_ack_counts();
 	test_ack_layout();
 	test_ack_big_count();
-	test_setting_value();
 	delete dec;
 	CHECK_DONE();
 }

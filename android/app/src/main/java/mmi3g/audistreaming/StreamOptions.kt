@@ -10,8 +10,7 @@ import android.widget.TextView
 
 /**
  * The stream settings (res/layout/stream_options.xml): "Max fps",
- * "Night mode", "Lines" (the MMI's deinterlacing) and "Keep
- * screen on", in [Streaming] for [AaService]. A change is saved in [prefs].
+ * "Night mode" and "Keep screen on", in [Streaming] for [AaService]. A change is saved in [prefs].
  */
 class StreamOptions(
     private val root: View,
@@ -21,7 +20,6 @@ class StreamOptions(
     private val fpsLabel: TextView = root.findViewById(R.id.fps_label)
     private val fps: SeekBar = root.findViewById(R.id.fps)
     private val nightMode: Spinner = root.findViewById(R.id.night_mode)
-    private val deint: Spinner = root.findViewById(R.id.deint)
     private val keepScreenOn: CompoundButton = root.findViewById(R.id.keep_screen_on)
     private var showing = false                    // set from [Streaming]: no echo
 
@@ -42,10 +40,6 @@ class StreamOptions(
             Streaming.nightMode = NightMode.Setting.entries[pos]
             prefs.edit().putString(PREF_NIGHT_MODE, Streaming.nightMode.name).apply()
         }
-        deint.onItemSelectedListener = selected({ it == Streaming.deint.ordinal }) { pos ->
-            Streaming.deint = Streaming.Deint.entries[pos]
-            prefs.edit().putString(PREF_DEINT, Streaming.deint.name).apply()
-        }
         keepScreenOn.setOnCheckedChangeListener { _, on ->
             if (!showing) {
                 Streaming.keepScreenOn = on
@@ -61,7 +55,6 @@ class StreamOptions(
         fpsLabel.text = fpsText(Streaming.maxFps)
         // animate = false: the selection is set now, not on the next layout
         nightMode.setSelection(Streaming.nightMode.ordinal, false)
-        deint.setSelection(Streaming.deint.ordinal, false)
         keepScreenOn.isChecked = Streaming.keepScreenOn
         showing = false
     }
@@ -80,7 +73,6 @@ class StreamOptions(
         private const val PREF_FPS = "max_fps"
         private const val PREF_KEEP_SCREEN_ON = "keep_screen_on"
         private const val PREF_NIGHT_MODE = "night_mode"
-        private const val PREF_DEINT = "deint"
 
         /** [Streaming]'s settings from [prefs], once at the start. */
         fun load(prefs: SharedPreferences) {
@@ -89,8 +81,6 @@ class StreamOptions(
             Streaming.keepScreenOn = prefs.getBoolean(PREF_KEEP_SCREEN_ON, false)
             Streaming.nightMode = NightMode.Setting.entries
                 .firstOrNull { it.name == prefs.getString(PREF_NIGHT_MODE, null) } ?: NightMode.Setting.AUTO
-            Streaming.deint = Streaming.Deint.entries
-                .firstOrNull { it.name == prefs.getString(PREF_DEINT, null) } ?: Streaming.Deint.WEAVE
         }
     }
 }

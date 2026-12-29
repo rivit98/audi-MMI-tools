@@ -29,9 +29,8 @@ package mmi3g.audistreaming
  *   was VIDEO_DETAILS (a status bar over a landscape picture), retired.
  *
  *   STREAM_SETTINGS 0x0E (phone: ASCII "key=value ...", the settings
- *   streaming runs with, for the MMI's log; the MMI acts on one key,
- *   deint=weave|odd, its deinterlacing, when the value changes; older MMI
- *   apps log it as unknown and ignore it).
+ *   streaming runs with, for the MMI's log only; older MMI apps log it
+ *   as unknown and ignore it).
  *
  *   0x0F-0x12 were AUDIO_CAPS / AUDIO_CONFIG / AUDIO_DATA / AUDIO_STOP (the
  *   screen mirroring's phone audio as SBC), retired.
