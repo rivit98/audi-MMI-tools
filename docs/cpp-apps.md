@@ -1,7 +1,7 @@
 # Writing MMI apps in C++
 
 **Yes, C++ is safe to use for apps, within the rules below.** GCC 16 with
-C++20 and its standard library runs on the car: all 18 of hello8's checks
+C++20 and its standard library runs on the car: all 19 of hello8's checks
 pass there (language runtime, exceptions, RTTI, containers,
 algorithms, strings, `<chrono>`, `<random>`, threads, mutexes, condition
 variables, atomics). What doesn't work mostly fails at build time. Two things still
@@ -49,9 +49,9 @@ own) as C and the rest as C++ in one command. Then add a line to `sd/apps.conf` 
   ```cpp
   extern "C" {
   #include "log.h"
-  #include "quit.h"
   #include "screen.h"
   }
+  #include "quit.h"        // a C++ module
   ```
 - **Size:** about 180 KB stripped for an empty `main()`, ~200 KB with
   containers, strings, exceptions and threads. The libstdc++ runtime
@@ -201,7 +201,7 @@ Builds, but misbehaves at run time:
 | Feature | What happens | Use instead |
 |---|---|---|
 | an exception escaping a `std::call_once` callable, or thrown through any C library callback (`qsort`, `bsearch`, `pthread_once`, ...) | `std::terminate`: QNX's libc has no unwind tables | catch inside the callback |
-| default `std::random_device` | no `getentropy` on QNX 6.3 | `std::random_device("/dev/urandom")` or a seeded engine |
+| `std::random_device` | no `getentropy` on QNX 6.3, and the unit has no `/dev/random` or `/dev/urandom` | a seeded engine; for keys, android_auto's jitter source (`tls.cpp`) |
 | `std::thread::hardware_concurrency()` | returns 1, correctly: one core | — |
 
 ## The car's own C++ libraries

@@ -117,6 +117,8 @@ Everything runs in Docker. No host toolchain is used.
 | `mmi-sdk` | `Dockerfile` | cross-compiler, sysroot, host `gcc` for unit tests, `sh4-linux-gnu-objdump`/`addr2line` |
 | `mmi-media` | `media/Dockerfile` | ffmpeg: test clips (`media/mkclips.sh`, `media/csmp4.py`) |
 | `mmi-android` | `android/docker/Dockerfile` | Kotlin/Gradle phone app, `adb` (own `android/Makefile`) |
+| `mmi-aa-proto` | `tests/aa_proto` | `make test`: checks android_auto's protobufs against aasdk's `.proto` files |
+| `mmi-aa-host` | `tools/Dockerfile.aa-host` | `make aa-host`: android_auto's session on the PC |
 | `mmi-aoa-host` | `tools/Dockerfile.aoa-host` | desk stand-in for the MMI's USB side (`tools/aoa_host.py`) |
 
 `make sdk` needs two inputs from the toolkit checkout, passed as narrow
@@ -126,7 +128,8 @@ build contexts so the firmware tree is never sent to Docker:
 - `third_party/HN+R_EU_AU_P1001/extracted/MU9411/{ifs-root,efs-system}/51/`: the
   extracted firmware, the source of the stubbed `.so` files and of the
   unit's own tools (`efs-system` binaries inflated with
-  `tools/qnx_inflator.c`; `tools/f3swalk.py` extracts whole efs images).
+  the toolkit's `tools/qnx_inflator.c`; `tools/f3swalk.py` extracts whole
+  efs images).
 
 The Makefile expects to sit two levels below the toolkit root (`REPO :=
 ../..`), because `make sd` uses the toolkit's `builder/encoder.py` and
@@ -143,7 +146,8 @@ The Makefile expects to sit two levels below the toolkit root (`REPO :=
 | `make gusa-scan` | gUSA atomic sequences left in each binary |
 | `make clips` | test videos into `build/clips/` |
 | `make apk` / `apk-test` / `apk-install` | Android app (`android/out/audi_streaming.apk`), its tests, `adb install` from the container |
-| `make aoa-host` | desk test of the phone app over the PC's USB (stop host `adb` first) |
+| `make aoa-host` | desk test of the phone app over the PC's USB (stop host `adb` first); `make aoa-host-test` tests the script itself |
+| `make aa-host` | desk test of android_auto: the PC is the head unit |
 | `make shell` | shell in the SDK container |
 
 Outside the Makefile, the wrapper works like gcc:
@@ -206,6 +210,9 @@ docs/                   this guide and the deep dives
 | `GL` | `gfx`, `hud` | gf + EGL bring-up, FPS counter |
 | `PROC` | `proc` | start the unit's own tools from a threaded app |
 | `IOM` | `iom` | own io-media client: sound, video playback |
+| `UI` | `ui` (C++), needs `SCREEN` | full-screen text pages: title, wrapped body, footer |
+| `HBDSI` | `hbdsi`, `hbdsi_wire` | the unit's service messages (hello5 only; sending them broke MMI3GApplication, [hbdsi.md](hbdsi.md) §6.1) |
+| `SBCPARSE` | `sbc` (C++) | SBC frame headers (hello12) |
 | `CPUMON` | `cpumon`, `cpustat` | own + whole-unit CPU load and memory lines |
 | `BUTTONS` | `src/common/buttons/` (C++, add `-Isrc/common/buttons`) | knob and button events from ch8, observers and an event queue (§12) |
 | `VIDEO` | `src/common/video/` (C++, on the include path for all), + `CAMERA`, `IOM` | a live H.264 stream on screen through io-media and the DM642 (§10, [README](../src/common/video/README.md)) |
@@ -272,7 +279,8 @@ run.
 It writes `<name>.core*` (gzip, reduced dump for our apps) to
 `/HBpersistence/core` (on flash; falls back to `/mnt/persistence`, then
 `/tmp`) and a `run fault pid … ip 0x…` line plus a backtrace to slog;
-`run.sh` moves our cores to `var/` so they don't fill the flash. Apps are
+the runner moves an app's cores to `var/` so they don't fill the flash
+(run.sh does it for the runner itself). Apps are
 ET_EXEC and unstripped, so
 `make addr APP=x ADDR=0x…` resolves an address inside the app directly. An
 address outside `0x0804xxxx` is in a shared library: take `mapaddr` from the
@@ -370,11 +378,12 @@ Rules the platform forces:
   (`log_ms()`, `log_us()`). The tick is often 1 ms.
 - CPU load: `cpumon.c` reads `DCMD_PROC_INFO`/`DCMD_PROC_TIDSTATUS` on
   `/proc/<pid>/as`; idle comes from procnto (pid 1). Measured: the unit is
-  ~25 % busy with the HMI alone, 50–65 % while streaming pictures.
+  ~25 % busy with the HMI alone, ~40–50 % with audi_stream_receiver's
+  stream, ~63 % with android_auto's.
 
 ## 7. C++
 
-C++20 with GCC 16's libstdc++ works: all 18 checks of `hello8` passed on
+C++20 with GCC 16's libstdc++ works: all 19 checks of `hello8` passed on
 the car (static init, exceptions, RTTI, containers, algorithms, strings,
 `<chrono>`, `<random>`, threads, mutexes, condition variables, atomics).
 `shle-nto-g++` links `libstdc++.a` statically (~180 KB for an empty
@@ -390,7 +399,7 @@ bridge the glibc-built library to QNX's libc.
 | `std::async`, futures, `latch`/`barrier`/semaphores, `atomic::wait` (Linux futex) | `thread` + `mutex` + `condition_variable` |
 | 64-bit `std::atomic` (needs libatomic) | 32-bit atomics or a mutex |
 | `thread_local` | pass state explicitly |
-| default `std::random_device` | `std::random_device("/dev/urandom")` |
+| `std::random_device` (the unit has no `/dev/random` or `/dev/urandom`) | a seeded engine; for keys, android_auto's jitter source (`tls.cpp`) |
 
 Run-time rules:
 
@@ -505,8 +514,8 @@ decoded picture on a **video displayable**.
 Part 2 640×480 (`.avi`), H.264 Baseline 720×480 and 720×336 in plain MP4,
 with or without audio.
 
-**What doesn't:** wider than 720 or taller than 576 (io-media refuses it
-before the DSP: `FUN_080d1760`), more than 25 fps above 480 lines,
+**What doesn't, on the stock unit:** wider than 720 or taller than 576
+(io-media refuses it before the DSP: `FUN_080d1760`), more than 25 fps above 480 lines,
 H.264 above Baseline Level 3, fragmented MP4, H.264 in MPEG-PS, and growing
 files. They fail at start with `iom_errno 0x80002` ("no metadata": the
 track never opened). io-media's own MP4 demuxer (`CDemuxMp4`) reads
@@ -559,6 +568,12 @@ SPS/PPS, pads, serves, plays, shows, and fills gaps with skip frames.
 [phone-mirroring.md](phone-mirroring.md) §2, §7.8–7.10,
 [src/hello9/README.md](../src/hello9/README.md).
 
+**800×480 at 30 fps (works, with RAM patches).** The `V800` group sets the
+DSP, io-media's size check, the capture width and io-media's picture
+rectangle for 800 while they run, and puts them back on exit; a reboot
+undoes it in any case. android_auto uses it.
+[hw-vid-research.md](hw-vid-research.md) §3.
+
 ## 11. Sound
 
 **The one audible output is the io-media mixer output
@@ -590,8 +605,14 @@ never heard. **QSA / io-audio** (`libasound`, `/dev/snd/pcmC0D5` "tones1"
 and five more devices) accepts and plays streams to the FPGA, but nothing
 is heard: the amplifier only mixes sources MMI3GApplication's audio manager
 switches on (inferred). `sdk/include/sys/asoundlib.h` has the reconstructed
-QSA ABI if you need it. **Live PCM output (a stream rather than a file) is
-not solved.**
+QSA ABI if you need it.
+
+**Live sound (a stream rather than a file) works as SBC:** an app's own
+resource manager feeds io-media's `sbc:` input (44.1 kHz stereo), which the
+DSP decodes on the same output. A stand-in at `/dev/wms/player1` can feed the
+HMI's Bluetooth player instead ([bt-audio-path.md](bt-audio-path.md) §5,
+[src/hello12/README.md](../src/hello12/README.md)). **Mixing over the radio
+is not solved** (platform-notes.md §9).
 
 Details: [platform-notes.md](platform-notes.md) §9, [src/hello5/README.md](../src/hello5/README.md).
 
@@ -627,16 +648,18 @@ read out of the binaries ([usb-stack.md](usb-stack.md)):
 5. EP0 transfers are synchronous; bulk completes asynchronously.
 6. Buffers must come from `usbd_alloc()` (the library DMA-maps them).
 
-**Android Open Accessory works** (`src/audi_stream_receiver/aoa.cpp`): connect
+**Android Open Accessory works** (`src/common/aoa_host.cpp`, a byte pipe with
+any accessory name, used by android_auto; `src/audi_stream_receiver/aoa.cpp`
+is the receiver's own): connect
 with a wildcard filter, on insertion send `GET_PROTOCOL` (51),
 `SEND_STRING` (52) ×6, `START` (53). The phone re-enumerates as
 `18d1:2d00/2d01` with one bulk IN/OUT pair. No root and no USB debugging
-needed. Android opens the app whose `accessory_filter.xml` matches
+needed. For audi_stream_receiver, Android opens the app whose `accessory_filter.xml` matches
 manufacturer `mmi3g`, model `audi_stream_receiver`. Observed: the first
 connect may need two `START`s, and an accessory session no app opens drops
 after ~18 s. Both are handled by retrying.
 
-**Protocol** (`proto.h` = `android/.../Proto.kt`): frames of
+**The receiver's protocol** (`proto.h` = `android/.../Proto.kt`): frames of
 `type u8 | len u16 LE | payload`, at most 2048 B. `HELLO`/`HELLO_REPLY`,
 `VIDEO_CAPS`, `VIDEO_START` + `VIDEO_DATA` chunks, `VIDEO_ACKS`,
 `VIDEO_STOP`, `H264_CONFIG`, `H264_STATUS`, `STREAM_SETTINGS`. Types
@@ -646,8 +669,7 @@ retired: don't reuse them.
 **Streaming, measured:** the phone app's Android Auto picture as hardware
 H.264: 25 fps, MMI lag ~300–400 ms
 ([src/audi_stream_receiver/README.md](../src/audi_stream_receiver/README.md)).
-CPU-decoded JPEG pictures (stb_image) managed ~3 fps: ~100 ms of MMI work
-per picture capped them near 10 fps, so the receiver takes H.264 only.
+Pictures decoded on the CPU don't keep up: JPEG managed ~3 fps.
 
 **Desk testing:** `make aoa-host` makes the PC play the MMI's part, so
 phone-app bugs and MMI bugs can be told apart without the car.
@@ -656,8 +678,8 @@ phone-app bugs and MMI bugs can be told apart without the car.
 
 - Tools in `/mnt/efs-system/bin` are served decompressed by `inflator`.
   The apps prefer the unit's copies. `make sd` puts this firmware's
-  inflated copies on the card as a fallback (`FWTOOLS_<app>` in the
-  Makefile).
+  inflated copies on the card as a fallback (`FWTOOLS_<app>` in the app's
+  `app.mk`).
 - Start them with `proc_start()`/`proc_shell()` (spawn, output to a file,
   timeout). Useful: `testapp-file`, `testapp-cmdline`, `sloginfo`,
   `ShowVideoMemory`, `memusage`, `hbhogs`, `pidin`. **Not**
@@ -674,12 +696,11 @@ phone-app bugs and MMI bugs can be told apart without the car.
 | GL texture upload | ~50 MB/s (800×480 RGBA: 31 ms) |
 | Fill per 60 Hz frame | ~2 full-screen blended layers |
 | Lit triangles | < 0.2 M/s; ~1000 per frame at 60 fps |
-| JPEG decode (stb_image), 800×368 | 61 ms |
 | RGB565 → BGRA, 800×480 | 12 ms |
 | LZ4 decompress, UI / photo frame | 9 / 29 ms |
 | SD log line with fsync | ~12 ms |
 | C++ throw + catch, 11 frames | 70 µs |
-| Unit CPU: HMI alone / while streaming | ~25 % / 50–65 % |
+| Unit CPU: HMI alone / receiver's stream / android_auto | ~25 % / ~40–50 % / ~63 % |
 
 ## 16. Reverse-engineering workflow
 
@@ -699,7 +720,7 @@ phone-app bugs and MMI bugs can be told apart without the car.
   `objdump -b binary -m sh4` it (§5). An ELF with a corrupt section table
   loads in Ghidra after zeroing `e_shoff`/`e_shnum`.
 - efs images: `tools/f3swalk.py` extracts by extents; compressed efs
-  files inflate with `tools/qnx_inflator.c`.
+  files inflate with the toolkit's `tools/qnx_inflator.c`.
 - Every ABI you reconstruct gets `_Static_assert`s for size and offsets,
   and a short write-up of where each offset came from.
 
@@ -707,23 +728,13 @@ phone-app bugs and MMI bugs can be told apart without the car.
 
 - Keep knob/button input away from the HMI; a key sequence to send an app
   to the background and back.
-- Live PCM audio, rather than files.
-- Latency floor of live H.264 through io-media (measured: steady ~0.5 s, §10).
+- Sound mixed over the radio, and the microphone (platform-notes.md §9).
 - Confirm ch8 byte 15 as the motorised screen's status (turn the ignition
   off during `hello7` and watch the screen).
-- How the HMI shows the rear camera, and how an app tells it is up:
-  answered in [rear-camera.md](rear-camera.md) §3.3 and §9.1.
-- Reading CAN data from an app.
-- Layer manager details beyond what qnx-audi used: register flags `2`
-  (bit 0 selects a different displayable class). `{cid, 16, 19}` on exit:
-  answered in [map-and-cluster.md](map-and-cluster.md) §2 (16 = HMI,
-  19 = main map).
 - Optional: rebuild `libstdc++.a`/`libgcc_eh.a` with LL/SC so no gUSA is
   left, which lifts the C++ threading rules in §7.
 
-## 18. Contributing to MMI3G-Toolkit
-
-What a native contribution should keep:
+## 18. Rules for a contribution
 
 - **Docker only.** Any new toolchain gets its own image and its own
   Makefile next to its sources; the parent Makefile only delegates.
@@ -742,27 +753,8 @@ What a native contribution should keep:
   process).
 - **Nothing safety-relevant:** don't hold the video path or the screen in a
   way that could hide the rear camera, and don't touch flash, `srv-starter`
-  or system binaries from an app. Everything here runs from the SD card and
-  changes nothing on the unit.
-
-Before upstreaming, decide:
-
-1. **Where the project lives** in the toolkit (e.g. a top-level
-   `native/`). The Makefile's `REPO`, `OQ`, `FW` and `FWEFS` paths assume
-   `dev/<dir>/` today.
-2. **How users get the firmware-derived inputs.** The stubs need only
-   each library's dynamic symbol table, but they come from Audi firmware,
-   as do the inflated unit tools. Either users extract their own firmware
-   with the toolkit's tools (`tools/inflate_ifs.py --extract`), or the
-   repo ships generated stubs.
-3. **Packaging as a module.** Toolkit modules are `modules/<name>/` with
-   `module.json` (`run_script`, `payload_dirs`, options), scripts and a
-   README; `builder/build_sd.py` assembles cards. A native app fits as a
-   module whose payload is `bin/` plus a run script modelled on
-   `sd/run.sh`.
-4. **Updating `docs/CUSTOM_APPS.md`.** Its "Mechanism 5: Native code" still
-   describes the toolchain as an unsolved plan (official SDK or building
-   from openqnx, linking on the target). This guide replaces that section.
+  or system binaries from an app. Everything here runs from the SD card, and
+  what it changes in RAM it puts back.
 
 ## Further reading
 

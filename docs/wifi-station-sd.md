@@ -56,7 +56,7 @@ the module is `../../modules/wifi-sta/` (repo root `modules/wifi-sta/`).
 **[confirmed]** The factory driver `devnp-mv8688uap.so` is Marvell's
 access-point (uAP) driver and cannot run station mode; the module ships a
 new station driver, `wpa_supplicant` 2.11, Marvell's station firmware and
-`jitter-egd` (the unit has no `/dev/urandom`; `wpa_supplicant` reads its
+`jitter-egd` (the unit has no `/dev/random` or `/dev/urandom`; `wpa_supplicant` reads its
 random bytes from `jitter-egd` on `127.0.0.1:708`). See
 `research/WIFI_STATION_MODE.md`.
 

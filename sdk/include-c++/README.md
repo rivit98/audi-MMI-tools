@@ -115,8 +115,8 @@ storage.
 - **iostreams, `<sstream>`, `<format>`, `std::locale`:** libstdc++.a's
   locale code is glibc's (`__newlocale`, `__uselocale`, the ctype tables
   inside glibc's locale struct). The link fails. Use `snprintf`.
-- **`thread_local`:** no TLS on QNX 6.3. It compiles and links, then
-  touches a thread pointer nobody set up.
+- **`thread_local`:** no TLS on QNX 6.3: the code would touch a thread
+  pointer nobody set up. `qnx-elf-fix.py` fails the build.
 - **C++20 waiting and semaphores** (`atomic::wait`, `std::semaphore`,
   `latch`, `barrier`, `jthread`'s stop tokens) and **`std::async` /
   futures:** libstdc++.a's code waits on a Linux futex. The link fails
@@ -144,10 +144,11 @@ storage.
   runs kills the process, because `r15` holds the gUSA marker and the
   kernel's signal-frame bounds check in `ker/nano_signal.c` fails.
   Signals taken with `sigwait()` are not affected. Rebuilding those
-  archives with LL/SC would close this (`docs/TODO.md`).
+  archives with LL/SC would close this.
 - **An exception escaping a `call_once` callable** ends in
   `std::terminate`: it would have to unwind through QNX's `pthread_once`,
   which has no unwind tables. The same goes for throwing through any C
   library callback (`qsort`, ...).
-- **`std::random_device` default:** no `getentropy` on QNX 6.3. Use
-  `std::random_device("/dev/urandom")`.
+- **`std::random_device`:** no `getentropy` on QNX 6.3, and the unit has no
+  `/dev/random` or `/dev/urandom` to name instead. Use a seeded engine; for
+  keys, android_auto's jitter source (`src/android_auto/tls.cpp`).

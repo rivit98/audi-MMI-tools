@@ -108,9 +108,9 @@ Before the video, and after it, the MMI shows a status page.
   the app is the same (~10 %). The builds differ in more than the cipher
   (mbedTLS configuration, ack holding), so the cipher's own share is
   [inferred].
-  HMAC-DRBG (SHA-256) is seeded straight from `/dev/urandom` + cycle-counter jitter
-  (the unit has no `/dev/random`; `mbedtls_entropy_func` fails with
-  `-0x003c`). [utctime-offset.patch](../common/mbedtls/utctime-offset.patch)
+  HMAC-DRBG (SHA-256) is seeded straight from cycle-counter jitter: the unit
+  has no `/dev/random` or `/dev/urandom` (they are mixed in where they
+  exist), and `mbedtls_entropy_func` fails with `-0x003c`. [utctime-offset.patch](../common/mbedtls/utctime-offset.patch)
   accepts the certificate's `-0700` dates.
 
 ## Results
