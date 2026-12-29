@@ -1,12 +1,12 @@
 # 800×480 at 30 fps on the MMI 3G+: can the hardware do it?
 
-Survey of every path that could put a full 800×480, 30 fps video picture
-on this unit's panel (P1001, board E1 / rev 51). It collects the results
-spread over [phone-mirroring.md](phone-mirroring.md) (§2, §4, §7.5,
-§7.13, §7.14, §7.15), [android-auto.md](android-auto.md) §4.1,
-[gpu-results.md](gpu-results.md) and the hello6 / hello9 / hello10
-READMEs. The derivations and full byte tables stay there; this file
-gives the verdict and what each path still needs.
+Every path that could put a full 800×480, 30 fps video picture on this
+unit's panel (P1001, board E1 / rev 51), and how the one that works does
+it: the DSP, io-media and the GPU driver's capture size changed in RAM.
+[android_auto](../src/android_auto/README.md) uses it
+(`src/common/v800`); [hello13](../src/hello13/README.md) is the test app
+behind most of the measurements. The stock video path and the full byte
+tables: [phone-mirroring.md](phone-mirroring.md) §7.
 
 Labels as in phone-mirroring.md:
 
@@ -47,27 +47,20 @@ dumps of io-media-nvidia, layermanagerV2 and dev-videoctrl are in
 
 ## 1. Verdict
 
-**Not with the unit's own software. With patches in RAM the DSP decodes
-and sends an 800×480 picture at 30 fps, and with the capture's input
-width at 800 every column reaches the screen, squeezed into a 720-sample
-capture line. Two losses are left, both in how io-media places the
-picture (§3.6): the panel hides the first ~10 columns of the video layer,
-and io-media's fit of an 800-wide stream covers only ~720 panel columns,
-black to the right. A custom picture rectangle, destination
-12,0–889,480, fixes both: all 800 columns across the panel (squeezed
-~1.4 %), both edge stripes on screen [confirmed].**
+**Yes, with patches in RAM.** The stock unit stops at 720 wide. With the
+DSP and io-media patched while they run, the DSP decodes and sends 800×480
+at 30 fps; with the capture's input width at 800 and a picture rectangle of
+12,0–889,480, all 800 columns fill the panel, both edges included
+[confirmed]. The horizontal detail stays at ~720 columns, because the
+capture buffer holds a 720-sample line (§3.2).
 
-| Path | 800×480 @ 30 | Blocker |
+| Path | 800×480 @ 30 | Why |
 |---|---|---|
 | DSP H.264 through stock io-media | **No** [confirmed] | io-media refuses width > 720; the DSP decoder and its video signal are 720 wide; an SPS cropped to 720 stays black |
-| DSP H.264 with the DSP and io-media patched in RAM | **Maybe, little gain** | The DSP decodes 800×480 at 30 fps; with `SIZE_IN` 800 all 800 columns reach the screen [confirmed], squeezed into 720 samples. io-media's fit leaves ~80 columns black at the right and the panel hides the left ~10 [confirmed]; destination 12,0–889,480 fixes both [confirmed]. Today's buffers hold at most 768 samples a line 1:1 (§3.2) |
+| **DSP H.264 with the DSP and io-media patched in RAM** | **Yes** [confirmed] | §3. The one way to show Android Auto's own 800×480 stream; android_auto uses it |
+| 720×480 anamorphic at 30 fps, no patches | Plays [confirmed] | 720 columns stretched ×1.11 to 800, all 480 lines kept (§4). Needs a sender that squeezes the picture; not used by any app |
 | Software H.264 on the SH4 + GL / 2D draw | **No** [confirmed] | Decode keeps up (~38 fps), getting pixels on screen doesn't (~5 fps; GL upload froze the unit) |
 | GPU "Partial Decode" (VCAP 1) | **No** [confirmed for file playback] | Nothing ever showed on VCAP 1; probably the GPU's MPEG-2 helper, never driven directly |
-| **720×480 anamorphic at 30 fps** | **Closest without patches** [inferred, untested] | 720 columns stretched ×1.11 to 800; all 480 lines kept |
-
-The practical ceiling today is a 720-wide picture stretched to the
-panel. The 720×480 anamorphic stream at 30 fps (§4) gets the most out
-of it and needs no unit changes.
 
 ---
 
@@ -112,7 +105,7 @@ port is set for 488 lines at 30 fps and 576 lines at 25 fps, §3.4]. A
 
 ---
 
-## 3. 800×480 through the DSP: what it would take
+## 3. 800×480 through the DSP: what it takes
 
 ### 3.1 The four changes (all needed together)
 
@@ -123,7 +116,7 @@ Details and the NTSC table fields: phone-mirroring.md §7.14.
 | 1 | DSP image, NTSC `VPORTDIS_Params` + frame pool | picture width 720 → 800 per field, h-blank start 720 → 800 (stop stays 856), v-blank / sync x positions moved past 800, threshold 90 → 100; pool pitch 720/360 → 800/400 | 15 words written in the running DSP over PCI and put back; works [confirmed, hello13 `full800`] |
 | 2 | DSP image, decoder | maxWidth 720 → 800, maxHeight 576 → 480, SPS limit 46 → 51 MBs, output pitch 720 → 800 (4 words, table in §7.14) | written in the running DSP over PCI and put back; the 800×480 stream decodes [confirmed, hello13 `full800`]. `algAlloc` in a C64x emulator: fits, internal L2 +0.5 KB [confirmed] |
 | 3 | io-media, size check | file offset 0x918ea `d0 02` → `20 03` | patched in RAM (page 0x91000) and put back; the 800×480 stream is accepted [confirmed, hello13 `full800`] |
-| 4 | the media port's capture width | devg-NVMiniRM's `SIZE_IN` record: width 720 → 800 (§3.4) | written during a stream through `/proc`; the port takes 800 samples a line at once and squeezes them into today's 720-wide buffer, all 800 columns intact [confirmed, hello13 `port720` / `dump800`]. The panel still drops the left ~12 columns of the 800 signal, after the capture (§3.2). io-media's capture-width literals and its renderer's capture configs (§3.5) don't reach the port: patched to 800, nothing changed [confirmed, hello13 `cap800` / `full800`] |
+| 4 | the media port's capture width | devg-NVMiniRM's `SIZE_IN` record: width 720 → 800 (§3.4) | written during a stream through `/proc`; the port takes 800 samples a line at once and squeezes them into the stock 720-wide buffer, all 800 columns intact [confirmed, hello13 `port720` / `dump800`]. The picture then needs its own rectangle (§3.6). io-media's capture-width literals and its renderer's capture configs (§3.5) don't reach the port: patched to 800, nothing changed [confirmed, hello13 `cap800` / `full800`] |
 
 The stream must be **30 fps** (or 24) so the NTSC table is used, with
 `avc1` saying 800×480. 800×480 is 1500 macroblocks, under the decoder's
@@ -134,7 +127,7 @@ Side effect: the other DSP codecs still write 720-pitch pictures, so the
 HMI's own video playback (DVD over MOST, files) would come out skewed
 while the patched image is loaded [inferred].
 
-### 3.2 Open hardware questions
+### 3.2 What the capture and the decoder do with 800
 
 1. **Does the media port capture an 800-sample line?** Yes, sample for
    sample [confirmed, hello13 `port720` / `dump720` / `dump800`]. With
@@ -153,48 +146,26 @@ while the patched image is loaded [inferred].
      table's default value set to magenta, magenta shows only in the
      capture lines below the 480-line picture, never at the sides: the
      port's horizontal window is exactly the picture [confirmed,
-     `dump800`]. On today's 720 signal with 800 in, the port writes 648
+     `dump800`]. On the stock 720 signal with 800 in, the port writes 648
      samples (720 squeezed) and stops; the rest of the buffer line keeps
      older frames, which is the cyan / red strip the panel shows there
      [confirmed, `dump720`].
-   - **The panel loses the left edge after the capture.** The 800 signal
-     shows without its left ~12 columns and with a black band of ~45
-     samples at the right, at every capture size (720, 800 → 720, 768)
-     and even with the records as io-media set them; the 720 signal
-     through the same capture shows whole, green stripe included
-     [confirmed, filmed against the buffers]. The media port's registers
-     are the same for both signals apart from buffer addresses and
-     counters [confirmed, `dump720` / `dump800` register dumps]. So the
-     stage after the capture reacts to the DSP's 800 signal.
-   - **The DSP's h-sync is not the cause** [confirmed, hello13 `ovl`,
-     filmed]. The 800 patch moves the h-sync from 736..800 to 816..856;
-     with it at 800..856, 832..856 and 816..840 the panel shows the same
-     loss at the left and the same black band at the right, and the 720
-     signal afterwards is whole again.
-   - **No register on the four GPU pages read explains it** [confirmed,
-     hello13 `ovl`]. Between the 720 and the 800 signal, nothing differs
-     in PVIDEO (BAR0 + 0x8000), PCRTC (0x600000) or PRAMDAC (0x680000).
-     In the media port only 0x200458 / 0x20045c / 0x200460 differ
-     (0x0f110011 → 0x0e000000 for 0x458), and those are status words: they
-     change between two reads 200 ms apart, and with the h-sync at
-     832..856 0x458 reads its 720 value while the picture stays cropped.
-     After the test the four pages equal the first 720 read word for word.
-   - **The video is not shown through the overlay at all** [confirmed in
-     the binaries, §3.6]. The PVIDEO page holds stable values that are no
-     real settings (`BASE0` 0xdfff7d40, words like 0x07ff077e), none of
-     them a capture buffer address; devg-NVMiniRM has no overlay code. The
-     layers are composited in software, and io-media itself renders the
-     capture into the video layer, with its own source crop and black
-     bars (§3.6). That is where the 800 signal's edges go [confirmed,
-     hello13 `zoom`, §3.6]: the black band is io-media's fit, the left
-     loss the panel's edge.
-   - **Fixing it gains little through today's buffers** [inferred from
-     the numbers above]: the capture line holds 768 samples 1:1 (1536
-     bytes), so the most detail is 768 columns (800 squeezed into 720
-     gives 720, the same as the anamorphic stream of §4). True 800 needs
-     bigger capture buffers too (next point).
+   - **The picture's edges are lost after the capture**, in how io-media
+     places the picture, not in the signal: the left ~10 columns are the
+     panel's hidden edge and the black band at the right is io-media's fit
+     (§3.6). A rectangle fixes both. The DSP's h-sync position (800..856,
+     832..856, 816..840) changes nothing, and no PVIDEO, PCRTC or PRAMDAC
+     register differs between a 720 and an 800 signal [confirmed, hello13
+     `ovl`]: the video isn't shown through the GPU's overlay at all.
+   - **The detail stays at ~720 columns.** 800 squeezed into the 720-sample
+     capture gives 720, the same as the anamorphic stream of §4. The
+     capture line has room for 768 samples 1:1 (1536 bytes), but that
+     doesn't help: io-media takes source 0,0–768,480, and with the capture
+     at 800 in / 768 out the picture ends near 750 with a black band at the
+     right, while source 0,0–720,480 of that capture zooms in (the source
+     counts capture samples) [confirmed, hello13 `w768`, film].
    - A pixel-for-pixel 800 also needs `SIZE_OUT` 800, capture buffers
-     1600 bytes a line (today 1536, pitch 0xc00 for two interleaved
+     1600 bytes a line (stock 1536, pitch 0xc00 for two interleaved
      fields) and an 800-wide layer source.
    - Lag at 800×480, 30 fps: ~330 ms median, the same as 720×480 at 30
      fps (`full800`, `zoom`, `fit`) [confirmed]. Some streams lag ~570 ms
@@ -219,29 +190,22 @@ while the patched image is loaded [inferred].
 The BMW CIC project, on the same DM642 but with different firmware,
 patched its decoder to accept 800 wide: the screen showed only the left
 720 columns, and further DSP patches for the full 800 gave line noise
-(phone-mirroring.md §7.15). Our DSP patches gave a clean picture.
-With the capture set to 800 in, all 800 columns reach the GPU, but the
-panel still drops the left edge (§3.2, point 1).
+(phone-mirroring.md §7.15). Our DSP patches give a clean picture.
 
 ### 3.3 Getting the patches onto the unit
 
-This is the larger obstacle. The apps never touch flash, srv-starter or
-system binaries (CLAUDE.md), so the patches would have to be loaded at
-run time, and both binaries resist that [confirmed unless marked]:
+The apps never touch flash, srv-starter or system binaries, so the patches
+are written into the running programs' memory and put back at the end. Two
+ways in work, the rest don't [confirmed unless marked]:
 
 | Target | Tried / known | Result |
 |---|---|---|
 | io-media, in place via `/proc/<pid>/as` | `pwrite` to the width words | `ESRVRFAULT`: procnto never makes a private copy of a read-only page |
-| io-media, the RAM page directly | code is `SHARED SYSRAM r-x` (RAM, not flash), one copy for every process; `posix_mem_offset64` returns only the file offset | reading all RAM through cached `mmap_device_memory` mappings, to find the page, freezes the unit, which reboots [confirmed]. `mem_offset64(addr, NOFD, ...)` of an own `MAP_SHARED` mapping of the file's page names the physical page io-media runs (0x14a000 → 0x5c94a000, read uncached it equals the file); words written through an uncached `mmap_device_memory` mapping are read back by `/proc/<pid>/as` at once; putting them back works, with no crash [confirmed, hello13 `page` / `cap800`] |
+| **io-media, the RAM page directly: works** | code is `SHARED SYSRAM r-x` (RAM, not flash), one copy for every process; `posix_mem_offset64` returns only the file offset | reading all RAM through cached `mmap_device_memory` mappings, to find the page, freezes the unit, which reboots [confirmed]. `mem_offset64(addr, NOFD, ...)` of an own `MAP_SHARED` mapping of the file's page names the physical page io-media runs (0x14a000 → 0x5c94a000, read uncached it equals the file); words written through an uncached `mmap_device_memory` mapping are read back by `/proc/<pid>/as` at once; putting them back works, with no crash [confirmed, hello13 `page` / `cap800`] |
 | A second, patched io-media beside the original | own `mountpoint`, `-B`, same env | dies at start: `Failed to open m_pNvmZlibEncoder` (8000000B), SIGSEGV; the DSP side serves one io-media |
 | A patched io-media instead of the original | slay the original, start a copy from the card | not tried; srv-starter won't restart either one (`IGNORE_ALL`, `MaxProcessRestarts 0`), but io-display and mmelauncher keep dead connections, so the HMI's media likely stays broken until reboot [inferred] |
-| DSP image | NvElfLoader loads it once at boot, before anything on the SD card runs, so a path link can't redirect it [inferred] | no reload command known. An app can read the running DSP's memory over PCI (§3.4) [confirmed]; writing it the same way is [inferred]. Whether NvElfLoader checks the image is unknown |
-
-Without the RAM routes, a full 800×480 session would mean: slay the HMI's
-io-media, reload the DSP with a patched image, run a patched io-media from
-the card, and accept broken HMI media playback until the next reboot. With
-them (§3.4), both binaries are patched where they run, and putting the old
-words back undoes it [inferred].
+| **The DSP, its memory over PCI: works** | the DM642's window into its memory (§3.4) | words are read, written and put back while it runs; the patched decoder and video signal work from the next stream on [confirmed, hello13 `full800`] |
+| A patched DSP image | NvElfLoader loads it once at boot, before anything on the SD card runs, so a path link can't redirect it [inferred] | not needed; no reload command known, and whether NvElfLoader checks the image is unknown |
 
 ### 3.4 Reaching the DSP and io-media in RAM
 
@@ -268,7 +232,7 @@ From NvElfLoader and devg-NVTS [confirmed in the binaries]:
   with no paging at all.
 - **The physical RAM** is 0x08000000–0x0fffffff, 0x40000000–0x47ffffff and
   0x50000000–0x5dbfffff (`pidin syspage=asinfo` on the car).
-- **An app can read the running DSP's memory** [confirmed, hello13 `dsp`]:
+- **An app can read and write the running DSP's memory** [confirmed, hello13 `dsp`, `full800`]:
   the window, and pages reached by switching DSPP with devg-NVTS stopped
   (under 1 ms), match `/etc/NvDspCodecs.elf`. The decoder words of §3.1
   change 2 (maxWidth 720, maxHeight 576, the 46-macroblock SPS limit,
@@ -318,7 +282,7 @@ From NvElfLoader and devg-NVTS [confirmed in the binaries]:
   one it wrote (object + 0x33c + 0x24 / + 0x28). So the port takes
   `SIZE_IN` width samples a line, and +0x468 = 0x402 means 488 lines in
   and out. The record is in devg-NVMiniRM's heap, writable through
-  `/proc/<pid>/as` [inferred].
+  `/proc/<pid>/as` [confirmed, hello13 `port720`].
 - **VP2's registers say nothing useful** [confirmed, hello13 `dsp`/`fps`]:
   read through BAR1 + 0x4c0000 they show a few scattered 1/2/3/7/0xf
   values that move between dumps, and none of the port table's size
@@ -326,12 +290,10 @@ From NvElfLoader and devg-NVTS [confirmed in the binaries]:
   reach its registers [inferred].
 
 So the DSP and io-media's code pages can both be read and written in
-place on the car, with no reboot.
-
-Writing DSP code this way has a catch: the DSP's L1P/L2 caches may hold
-the old instruction words, so a word written over PCI takes effect only
-once its line is reloaded [inferred]. Table data the DSP reads at stream
-start is the safer first target.
+place on the car, with no reboot. The DSP's L1P/L2 caches could hold old
+instruction words, so a word written over PCI would count only once its
+line is reloaded [inferred]; in practice the patches work from the next
+stream on [confirmed].
 
 ### 3.5 io-media's two capture renderers
 
@@ -403,8 +365,7 @@ NTSC ones did not change the media port either [confirmed, hello13
   by `RenderBlackBar` (0x081873a4 / 0x081873a8). Its constants include
   16:9 (1.778) and 8/9 (0.889, the 720×480 grid at 4:3). An 800-wide
   stream gets a different aspect than a 720 one, so a different crop
-  [inferred: the left loss and the right band of the 800 signal, while
-  the capture buffers hold every column, §3.2].
+  [inferred].
 - **A client can replace the fit.** The trackplayer graph's devctl
   `SETVIDEOPROPERTIES` (0x80340FA2, 52 bytes: flags, source x1 y1 x2 y2,
   destination x1 y1 x2 y2, four more words) reaches `set_video_properties`
@@ -431,7 +392,7 @@ NTSC ones did not change the media port either [confirmed, hello13
     0..800 ~720. io-media's auto fit of the 800 clip equals 0..800: the
     picture on the left ~720 columns, ~80 black at the right. That is the
     800 signal's "black band". A full-width 800 picture needs destination
-    x2 ≈ 800 × 800 / 720 = 889 [inferred from the scale].
+    x2 = 800 × 800 / 720 ≈ 889 [confirmed, `fit`, below].
   - **The source is the capture.** With `SIZE_IN` 720 the capture holds
     columns 0..719 of the 800 line (the ruler's 700 cut, no red stripe).
     With `SIZE_IN` 800 (800 squeezed into 720), source 0..720 holds all 800
@@ -441,8 +402,7 @@ NTSC ones did not change the media port either [confirmed, hello13
     clip's auto fit the picture starts ~25 columns in (~750 wide) and the
     green stripe and the ruler's 0 show. So the loss is at the panel's left
     edge, not in the source: the first ~10 columns of the video layer don't
-    show [inferred]. A destination starting at x ≥ ~12 should keep them
-    [untested].
+    show. A destination starting at x = 12 keeps them [confirmed, `fit`].
 - **The rectangle for all 800 columns** [confirmed, hello13 `fit`, filmed,
   ~1 film pixel per panel column; the ruler's green stripe at the left,
   red at the right, 8 columns each]. `SIZE_IN` 800, source 0,0–720,480:
@@ -464,21 +424,19 @@ NTSC ones did not change the media port either [confirmed, hello13
 ## 4. Without patches: 720×480 anamorphic at 30 fps
 
 The VCAP always stretches the 720-wide capture to the panel's 800. If
-the phone squeezes the 800×480 picture horizontally to 720×480 (×0.9
-width, height 1:1), the stretch undoes it [inferred, untested]:
+a sender squeezes the 800×480 picture horizontally to 720×480 (×0.9
+width, height 1:1), the stretch undoes it. An 800 ruler squeezed this way
+plays at 30 fps and shows whole [confirmed, hello13 `ana`]. No app uses it
+yet; for the phone relay it would mean:
 
-- all 480 lines (today's 720×432 loses 48), the panel filled, round
-  circles;
+- all 480 lines (720×432 loses 48), the panel filled, round circles;
 - 30 fps picks the NTSC table, which matches the 720×480 capture: no
   PAL-on-NTSC conversion, and Android Auto's 30 fps needs no frame drop on
-  the phone. Two of the three candidate causes of today's uneven motion
-  go away (phone-mirroring.md §7.13);
-- 720×480 at 30 fps is exactly Level 3's maximum (40 500 MB/s), which
-  doubles as the DSP throughput test of §3.2;
+  the phone. Two of the three candidate causes of the relay's uneven
+  motion go away (phone-mirroring.md §7.13);
 - IDRs grow ~11 % (check them against the receiver's 128 KB frame cap).
 
-Horizontal detail is 90 % of native. For UI text that is the only loss
-against a true 800×480.
+Horizontal detail is 90 % of native, as with the patched 800 path (§3.2).
 
 What could break: the NTSC frame rate is 29.97 Hz, so a 30.000 fps
 stream runs one frame per 33.4 s ahead of the DSP's output; after ~167 s
@@ -518,50 +476,13 @@ the DSP drops one late frame that often (phone-mirroring.md §7.16). A
 
 ---
 
-## 6. Suggested order
+## 6. What is left
 
-1. **720×480 anamorphic at 30 fps** (phone side only). Answers whether
-   the DSP keeps up at Level 3's maximum and whether the result looks
-   good enough that 800 isn't worth it. hello13 `ana`: the 800 ruler
-   squeezed to 720 plays at 30 fps and shows whole [confirmed]; its
-   detail next to `w768` could not be told from the film.
-2. Done: reading and writing the DSP and io-media in RAM, 720×480 and
-   800×480 at 30 fps through the patched DSP (§3.2, §3.4).
-3. Done: the 800 signal reaches the capture buffers sample for sample,
-   squeezed into 720 or 1:1 up to 768 (§3.2).
-4. Done: the DSP's h-sync and the PVIDEO / PCRTC / PRAMDAC pages are not
-   where the 800 signal loses its edges (§3.2).
-5. Done: hello13 `zoom` and `fit`. The edges are io-media's fit (black
-   band) and the panel's left edge; `SIZE_IN` 800 with destination
-   12,0–889,480 puts the whole 800 picture on screen (§3.6; the
-   720-sample capture still limits the detail to ~720 columns).
-   **android_auto** plays Android Auto's own 800x480 this way on the car
-   (patches, `SIZE_IN` 800, ~30 fps, destination 12,0–889,480 by default;
-   android-auto.md §4.1, "Native 800").
-6. Done: hello13 `w768`. io-media takes source 0,0–768,480, but with
-   the capture at 800 in / 768 out the picture ends near 750 with a black
-   band at the right, and source 0,0–720,480 of that capture zooms
-   (the source counts capture samples) [confirmed, film]. 720 out with
-   source 0,0–720,480 (android_auto's setting) stays the best.
-7. If `zoom` doesn't explain it:
-   - **Where the shown picture is** (read only, one run): search the GPU's
-     memory (BAR1, 128 MB, uncached windows) for the ruler clip's lines
-     while it plays at 720 and at 800. A second copy of the picture means
-     a copy stage, and its first column says where the 12 columns go; no
-     copy means the layer shows the capture buffer itself, with a source
-     offset somewhere.
-   - In the same run, read only: devg-NVMiniRM's and io-media's private
-     writable memory at 720 and at 800, diffed (the way the capture
-     records were found, §3.4); and the GPU pages not yet read: PMC
-     (0x000000, which engines are on), head 2 (0x602000, and 0x682000 with
-     its flat-panel words at +0x800), PGRAPH (0x400000).
-   - Static RE: io-media's `CNvmRenderManagerIpc` layer calls
-     (`LayerAcquire`, "NEDL: Enabling Capture") into devg-NVMiniRM: which
-     object shows a capture on a layer, and which method sets its source
-     position and size; who reads the media port's status words
-     0x200458–0x200460.
-   - Then `SIZE_OUT` 800 with capture buffers of 1600 bytes a line
-     (io-media allocates them: a further patch) and an 800-wide layer
-     source, for pixel for pixel; and the patches applied only while our
-     stream runs (the HMI's own 720 video would skew under the patched
-     DSP).
+- **The phone relay at 720×480 anamorphic, 30 fps** (§4): all 480 lines and
+  no 30 → 25 fps drop, with no patches. Phone side only.
+- **Pixel for pixel 800** needs `SIZE_OUT` 800, capture buffers of 1600
+  bytes a line (io-media allocates them: a further patch) and an 800-wide
+  layer source. It would raise the horizontal detail from ~720 to 800
+  columns.
+- **The HMI's own video** would come out skewed while the DSP is patched
+  (§3.1) [inferred]. android_auto keeps the patches in for its whole run.

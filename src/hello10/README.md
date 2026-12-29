@@ -5,8 +5,10 @@ captures the DM642's video signal at a literal 720 wide: three 16-bit words
 in its code ([docs/phone-mirroring.md](../../docs/phone-mirroring.md)
 §7.14). An 800×480 picture pixel for pixel (Android Auto's smallest video,
 the panel's size) needs that capture at 800, plus a patched DSP image and a
-VCAP change. hello10 answers the first part without touching the DSP or
-the HMI's own io-media. Written in C++
+VCAP change. hello10 tried the first part without touching the DSP or the
+HMI's own io-media; that way is closed. [hello13](../hello13/README.md) got
+800×480 on screen by patching the running io-media and DSP in RAM
+([docs/hw-vid-research.md](../../docs/hw-vid-research.md) §3). Written in C++
 ([docs/cpp-apps.md](../../docs/cpp-apps.md)).
 
 Writing the words in the running io-media is refused (`ESRVRFAULT`,
@@ -87,8 +89,8 @@ The `RESULT` lines have hello9's fields (its README): `playing_ms`,
   c3 played before and after it: picture on screen, io-media reports
   720×480, lag median ~330 ms and ~540 ms.
 - **`probe`** [confirmed]: the width page is RAM shared by every io-media
-  process, not flash; its physical address is unknown (phone-mirroring
-  §7.14).
+  process, not flash. `posix_mem_offset64` doesn't give its physical
+  address; `mem_offset64` with `NOFD` does (hw-vid-research.md §3.3).
 - **A second io-media can't run beside the original** [confirmed]: the copy
   (`iom-copy`, own mountpoint) logs `nv_dsp: Failed to open
   m_pNvmZlibEncoder` / `error returned is 8000000B` and dies of SIGSEGV
@@ -104,8 +106,7 @@ The `RESULT` lines have hello9's fields (its README): `playing_ms`,
 
 `probe` and `iomcopy` have run on the car; both are answered (above).
 `copy800` (does the media port capture an 800-sample line) can't run
-through a second io-media; it would need the running one patched, which
-the kernel refuses.
+through a second io-media; hello13 answered it (it does).
 
 `probe` output: `maps:` lines (each width word's segment: flags, dev, ino,
 offset, what a `/proc` write there does; the same for hello10's own code,

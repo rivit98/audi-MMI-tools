@@ -1,31 +1,32 @@
 # hello13
 
 What would an 800×480 picture through the DSP take
-([docs/hw-vid-research.md](../../docs/hw-vid-research.md))? hello13 checks
-the open questions on the car, through the unit's own PCI server and
+([docs/hw-vid-research.md](../../docs/hw-vid-research.md))? Answered: it
+works, and [android_auto](../android_auto/README.md) uses it
+(`common/v800`). The tests stay as evidence. hello13 checks on the car, through the unit's own PCI server and
 `mmap_device_memory`, the way NvElfLoader reaches the DSP. Nothing is
 written to flash. Written in C++ ([docs/cpp-apps.md](../../docs/cpp-apps.md)).
 
 | Test | What | Question |
 |---|---|---|
 | `ana` | nothing patched: the 800 ruler squeezed to 720×480 (anamorphic, `c13a_h264_480.h264`) at 30 fps for 20 s, io-media's own fit stretching it back | the detail an unpatched unit gives of an 800-wide source: the 8-pixel columns and the numbers on film, to compare with `w768` G and H |
-| `w768` | io-media's size check and the DSP set for 800, a 25 fps kick, the 800 ruler clip for 46 s, destination 12,0–889,480 throughout. G: capture records 800 in / 720 out, src 0,0–720,480 (`fit`'s B). H: 800 in / 768 out (the widest line today's 1536-byte buffer lines hold), src 0,0–768,480. I: the same capture, src 0,0–720,480. Auto, records back, then all back and 720 again | does io-media take a source past 720, and does its renderer show samples 720–767? Are the 8-pixel columns sharper under H than under G and `ana`? Does I cut the right 48 samples (src counts capture samples)? |
+| `w768` | io-media's size check and the DSP set for 800, a 25 fps kick, the 800 ruler clip for 46 s, destination 12,0–889,480 throughout. G: capture records 800 in / 720 out, src 0,0–720,480 (`fit`'s B). H: 800 in / 768 out (the widest line the stock 1536-byte buffer lines hold), src 0,0–768,480. I: the same capture, src 0,0–720,480. Auto, records back, then all back and 720 again | does io-media take a source past 720, and does its renderer show samples 720–767? Are the 8-pixel columns sharper under H than under G and `ana`? Does I cut the right 48 samples (src counts capture samples)? |
 | `lag` | io-media and the DSP set for 800, the 800 ruler clip: 60 s with `SIZE_IN` 800 only from 20 to 40 s, then two 15 s streams with `SIZE_IN` from 3 s (as android_auto). Every 5 s: the window's lag min / median / max and the frames io-media has not read yet | does `SIZE_IN` add lag (it would move at 20 and 40 s)? Does a stream's start set it (~330 vs ~570 ms from the first frame), and is the extra in our ring (frames behind) or inside io-media and the DSP? |
 
-These run by default (about 6 minutes). Every change is in RAM or in
+These three run by default (about 6 minutes), and are answered too. Every
+change is in RAM or in
 io-media's renderer, put back at the end of its stream and on every exit
 path (auto again, through a graph made for it if the stream is gone), and a
 reboot undoes it in any case.
 
-Answered (see [State](#state)); the code stays as evidence, and each runs
-only when named (`hello13 <sd> cap800`) or with `all`:
+The older tests (results in [State](#state)) each run only when named (`hello13 <sd> cap800`) or with `all`:
 
 | Test | What | Question |
 |---|---|---|
 | `fit` | the rectangle that puts all 800 columns on the panel. io-media's size check and the DSP set for 800 (as `full800`), a 25 fps kick, then the 800 ruler clip for 56 s with devg-NVMiniRM's `SIZE_IN` 800 (all 800 columns in the capture; src stays 0,0–720,480). Every 8 s a destination: A 0,0–889,480 (the panel's width: 889 × 720 / 800 = 800 columns, 1:1), B 12,0–889,480 (squeezed ~1.4 % past the hidden columns), C/D/E 12, 8 and 16 to x1 + 889 (1:1, moved right), F auto; `SIZE_IN` back. Then all back, and 720 again | how many columns does each edge lose under A (the ruler's 8-pixel columns, 1:1)? Are both stripes whole under B? Does io-media take x2 past 889 (C–E), and which x1 brings the green stripe in whole? |
 | `zoom` | io-media's own picture rectangle (docs/hw-vid-research.md §3.6), set through the trackplayer graph's `SETVIDEOPROPERTIES` devctl. The 720 ruler clip at 30 fps: io-media's video status, then every 6 s a 2× zoom (src 180,120–540,360), the whole capture to the whole output (0,0–720,480 both), a quarter-size output (dst 0,0–360,240), auto. Then io-media's size check and the DSP set for 800 (as `full800`), a 25 fps kick and the 800 ruler clip for 56 s: status under auto, then every 8 s the whole capture to the whole output, the same with dst on an 800 grid, devg-NVMiniRM's `SIZE_IN` 800 (all 800 columns squeezed into the capture) with the whole-capture rectangle, auto, `SIZE_IN` back. Then all back, and 720 again | does the devctl move the picture at all? Is the 800 signal's lost left edge and black band io-media's automatic fit, and does a custom rectangle show the whole 800 picture? |
 | `ovl` | the 720 ruler clip at 30 fps; then io-media's size check and the DSP set for 800 (as `full800`), a 25 fps kick and the 800 ruler clip. 4 s into each: four BAR0 pages read twice, 200 ms apart (the overlay PVIDEO 0x8000, the media port 0x200000, the CRTC 0x600000, the RAMDAC / flat panel 0x680000), and the words that are stable within each signal but differ between them logged. Then three more 800 runs, each after a kick, with the NTSC table's h-sync moved from 816..856 to 800..856, 832..856 and 816..840. Then all back, and 720 again | which register makes the panel drop the 800 signal's left ~12 columns and show a black band at the right? Does the loss follow the DSP's h-sync? |
-| `dump720` | the 720 ruler clip (`c13r_h264_480.h264`) at 30 fps, nothing patched. The capture records step through 720 in / 720 out (as io-media set them), 800 / 720 at 7 s, 768 / 768 at 14 s, back at 21 s. 4 s into each step: the media port and the DSP's register blocks (EMIFA, PERCFG, VP0, VP1, VP2) and the capture buffers read from the GPU's memory. After the stream: DSP memory searched for the video-port frame descriptors, their Y planes read | what a capture buffer holds for today's 720 signal, sample for sample; what the port writes past the 720 picture; where the DSP's frames are |
+| `dump720` | the 720 ruler clip (`c13r_h264_480.h264`) at 30 fps, nothing patched. The capture records step through 720 in / 720 out (as io-media set them), 800 / 720 at 7 s, 768 / 768 at 14 s, back at 21 s. 4 s into each step: the media port and the DSP's register blocks (EMIFA, PERCFG, VP0, VP1, VP2) and the capture buffers read from the GPU's memory. After the stream: DSP memory searched for the video-port frame descriptors, their Y planes read | what a capture buffer holds for the stock 720 signal, sample for sample; what the port writes past the 720 picture; where the DSP's frames are |
 | `dump800` | io-media's size check and the DSP set for 800 as in `full800`, plus the NTSC table's default value black → magenta; the 800 ruler clip through the same steps, buffers and frames; then all back and 720 again | which samples does the 800 signal carry, and where is the panel's missing left edge lost? |
 | `port720` | the 720×480 stream at 30 fps; 9 s in, devg-NVMiniRM's capture records get input width 800 (output stays 720), 15 s later 720 again | does the media port take 800 samples a line? |
 | `port800` | io-media's size check and the DSP set for 800; the 800×480 stream at 30 fps; 10 s in the same record change, 16 s later back; then all back and 720 again | does the whole 800-wide picture reach the panel? |
@@ -82,7 +83,7 @@ only when named (`hello13 <sd> cap800`) or with `all`:
   field), 488 lines for NTSC, 0xb7000 bytes. The GPU's BAR1 (128 MB) shows
   that memory; hello13 maps a buffer uncached for one read. A 768-sample
   output (1536 bytes) fills the line exactly, so 768 / 768 is the widest
-  1:1 capture today's buffers hold.
+  1:1 capture the stock buffers hold.
 - **DSP frames.** The frame-pool clear (0x808602e4) takes each frame from
   the port's channel (0x808611f8) and fills Y / Cb / Cr through the
   descriptor's +0x34 / +0x38 / +0x3c [confirmed in the image]. The
@@ -238,8 +239,7 @@ docs/hw-vid-research.md §3]:
   keeps the red stripe and loses the green; 12–889 shows both (the red at
   the panel's edge, blended with the cyan); shifted 1:1 by 8 / 12 / 16 the
   green comes in and the red goes; auto as before. 12,0–889,480 is the
-  rectangle for all 800 columns (android_auto's default).
-
+  rectangle for all 800 columns, and the one android_auto uses.
 - `zoom` (filmed): `SETVIDEOPROPERTIES` works: the 2× zoom and the
   quarter-size picture show as asked, auto restores the fit. The
   destination is scaled by 720 / the stream's width: for the 800 clip,
@@ -252,15 +252,13 @@ docs/hw-vid-research.md §3]:
   readbacks of `GETVIDEOSTATUS` / `GETVIDEOINFO` stay the same whatever
   the rectangle (only the auto flag word changes, 7 → 0x17 after an
   explicit auto). Everything back, 720 normal after it.
-
 - `ovl`: the DSP's h-sync is not the knob. With it at 816..856, 800..856,
   832..856 and 816..840 the panel shows the same loss at the left and the
   same black band at the right (filmed); the 720 signal afterwards is
   whole. PVIDEO, PCRTC and PRAMDAC are the same word for word at 720 and
   800; only the media port's status words 0x200458–0x200460 differ, and
   they change within 200 ms. The PVIDEO page holds no capture buffer
-  address and the head-1 flat-panel timing reads 0: the picture likely
-  reaches the panel some other way. The 25 fps kick after the DSP's 800
+  address: the picture isn't shown through the overlay. The 25 fps kick after the DSP's 800
   patch shows striped garbage (a 720 clip on an 800 pitch), as expected.
   Everything back afterwards (the pages equal the first 720 read).
 - `dump720` / `dump800`: the patched DSP's frames are 800 wide with all
@@ -272,8 +270,8 @@ docs/hw-vid-research.md §3]:
   squeezed) and stops; the rest of the line keeps older frames. The panel
   still shows the 800 signal without its left ~12 columns and with a
   ~45-sample black band at the right, in every capture size, while the
-  720 signal shows whole: the loss is after the capture buffer. The media
-  port's registers are the same for both signals.
+  720 signal shows whole: the loss is after the capture buffer (io-media's
+  fit and the panel's edge, `zoom` / `fit` above). The media port's registers are the same for both signals.
 - `port720`: the capture records take input width 800 during a stream and
   the port follows at once: `+0x4f0` 0x5a0 → 0x640, `+0x46c` 0x80010000 →
   0x80011c71, and the horizontal filter words `+0x4b0`–`+0x4ec` fill in.

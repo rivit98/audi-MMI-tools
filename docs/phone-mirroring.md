@@ -35,8 +35,9 @@ What the H.264 path rests on:
 
 - The DSP decodes H.264 Baseline up to 720×576, and the picture reaches the
   screen through VCAP 0 input 1 (§7.4, §7.5).
-- io-media refuses anything wider than 720 or taller than 576 (§7.8); an
-  800-wide picture can't be shown at all (§7.14).
+- io-media refuses anything wider than 720 or taller than 576 (§7.8). An
+  800-wide picture needs the DSP and io-media patched in RAM
+  ([hw-vid-research.md](hw-vid-research.md)); this path doesn't.
 - None of the streamable inputs start: fragmented MP4, H.264 in MPEG-PS,
   growing files (§7.5, §7.10).
 - A CS-MP4 has a tiny header that can be written before the frames exist
@@ -75,8 +76,8 @@ What the H.264 path rests on:
   - Level 3 allows 1620 macroblocks per frame and 40 500 macroblocks per
     second.
 - **Size.** io-media refuses width > 720 or height > 576, and more than
-  25 fps above 480 lines (`FUN_080d1760`, §7.8). 800×480 H.264 does not
-  play on the car (§7.5). Cropping the SPS to 720 does not help: an
+  25 fps above 480 lines (`FUN_080d1760`, §7.8), so 800×480 H.264 does not
+  play on the stock unit (§7.5). Cropping the SPS to 720 does not help: an
   800-wide coded picture that says 720×480 passes io-media but stays black
   on screen ([android-auto.md](android-auto.md) §4.1) [confirmed].
   The real ceiling is the DSP: a decoder created for at most 720×576 that
@@ -127,7 +128,7 @@ DM642 (decode) ──video port──> NV VCAP 0, input 1 ──> video layer �
 
   | Flag bit | Meaning |
   |---|---|
-  | bit 0 | `LMGR_VIDEO`: this is a video displayable. Bit 0 is the "different displayable class" noted in the README. |
+  | bit 0 | `LMGR_VIDEO`: a video displayable |
   | bit 8 | bind to VCAP 0 |
   | bit 9 | bind to VCAP 1 |
 
@@ -144,7 +145,7 @@ DM642 (decode) ──video port──> NV VCAP 0, input 1 ──> video layer �
 ### 2.3 Test clients for io-media already on the unit [confirmed]
 
 efs-system ships QNX's io-media test tools, UCL-compressed in the "iwlyfmbp"
-format. Inflate them with `tools/qnx_inflator.c`; it needs a one-line shim
+format. Inflate them with `tools/qnx_inflator.c` (in the MMI3G-Toolkit repo); it needs a one-line shim
 that makes `lzo/minilzo.h` include `lzo/lzo1x.h`.
 
 - **`testapp-file`:** `%C [options] URL...`
@@ -210,10 +211,8 @@ These let us test the decoder without writing any io-media client code.
 
 ### 2.5 USB
 
-`io-usb -d ehci -d ohci`: the host controller supports high speed
-**[confirmed]**. Bulk throughput through `libusbdi` on this CPU is
-**[unverified]**; my guess is 5–20 MB/s. H.264 needs well under
-1 MB/s, so this doesn't limit it.
+The host port runs at high speed ([usb-stack.md](usb-stack.md)). H.264
+needs well under 1 MB/s, so USB doesn't limit it.
 
 ---
 
@@ -226,15 +225,12 @@ picture by the GPU (`GlScaler.kt`) on a fixed frame clock, and encoded
 again by `MediaCodec` (§7.12). Transport: the AOA bulk link with
 `audi_stream_receiver`'s protocol.
 
-Input to the phone is not built. The way that would need no root and no
-adb: **AOA v2 HID**: the accessory registers a HID device with the phone
-over control transfers (54 `REGISTER_HID`, 56 `SET_HID_REPORT_DESC`, 57
-`SEND_HID_EVENT`), as scrcpy's OTG mode does; the MMI side reuses the
-existing `usbd_setup_vendor` path (§5).
-
 ---
 
 ## 4. Options not taken
+
+The other way that works, Android Auto straight on the MMI with the unit
+set for 800 in RAM, is android_auto (android-auto.md §4.1).
 
 | Option | Why not |
 |---|---|
@@ -243,23 +239,15 @@ existing `usbd_setup_vendor` path (§5).
 | Talking to the DSP driver directly (`/dev/nvdsprm0`, `/dev/nvminirm0`, `NVshm-*`) | Reverse engineering a private NVIDIA protocol with no symbols; only worth it to cut io-media's ~0.5 s lag |
 | Software H.264 on the SH4 | Decoding keeps up: 800×480 Baseline at ~38 fps decode only, ~25 ms per P frame, ~54 ms per IDR (h264bsd) **[confirmed]**. Getting the picture on screen doesn't: CPU writes into the VFB and `gf_draw_blit2` from a RAM surface show it at ~5 fps (~155 ms of ~200 ms per picture in the draw) **[confirmed]**; `gf_draw_image` (BGRA, RGB565, planar I420) returns 0 and draws nothing **[confirmed]**; the first GL texture upload after those tests froze the whole unit (gpu-results.md §6). The test and the decoder were removed from the repo. H.264 through the DSP costs ~10% CPU |
 | scrcpy over adb (the MMI as adb host) | Needs USB debugging always on, and its video still needs the DSP path |
-| Android Auto receiver on the MMI | Stock, the 800-wide video can't be shown; with the unit set for 800 in RAM it plays at ~30 fps (android-auto.md §4.1). The phone relay (§1) needs no patches |
 
 ---
 
-## 5. Input mapping (any option)
+## 5. Input
 
-`/dev/ipc/ch8` already gives us main-knob detents (bytes 6 and 7) and button
-presses **[confirmed]**. Send them to the phone as AOA v2 HID events:
-
-| Knob | HID report |
-|---|---|
-| detent one way | key Tab, or D-pad Down |
-| detent other way | Shift+Tab, or D-pad Up |
-| press | Enter |
-| BACK button | Esc (Android maps it to Back) |
-
-Every button on ch8 is named (src/common/buttons/README.md); the touch pad bytes are not decoded yet.
+Input from the MMI's knob and buttons is not built. The knob and every
+button are decoded ([src/common/buttons](../src/common/buttons/README.md)),
+and the phone app's Android Auto session takes key events
+([android-auto.md](android-auto.md) §4.3, "Ideas for later").
 
 ---
 
@@ -423,9 +411,8 @@ What the picture shows:
 - **Whole frame, 4:3, centred.** The 720×576 frame fills the panel's
   height and about 640 of its 800 columns, with black bars left and right.
   The displayable is registered at 800×480, so the aspect-preserving fit
-  is done further down (io-media's render manager or the VCAP output
-  dimensions). Which one, and whether it can be told to fill 800×480, is
-  **[unverified]**. (720×336 and 720×432 H.264 are scaled to the panel's
+  is done further down, by io-media's renderer. A client can replace it with
+  its own rectangle (`SETVIDEOPROPERTIES`, hw-vid-research.md §3.6). (720×336 and 720×432 H.264 are scaled to the panel's
   width, §7.10, §7.13.)
 - **Correct colours**, readable small text (the timecode in the top-left
   corner of the clip).
@@ -553,7 +540,7 @@ if (height > 480 && fps > 25.1)   log "*** Unsupported video frame rate", return
 
 The DSP agrees: its H.264 decoder is created with a maximum of 720×576
 and its video signal is 720 pixels wide (§7.14). **720×576 is the
-ceiling.** For a landscape phone that means 720×336 letterboxed, or a
+ceiling on the stock unit.** For a landscape phone that means 720×336 letterboxed, or a
 taller crop up to 720×576 (25 fps above 480 lines). The VCAP scales to the
 panel (§7.4).
 
@@ -682,8 +669,9 @@ clip files]:**
   served. After 16 catch-ups (~10 frames each) it ended a stream with 151
   declared frames never pushed: the last picture froze, then black, and
   the "frames run out" restart never came. The receiver therefore restarts
-  3 s before io-media's position reaches the declared length, or on
-  `INPUT_EOF` / `FINISHED` (built, not yet confirmed on the car).
+  3 s before io-media's position reaches the declared length [confirmed: at
+  652.4 s of 655.3 s, the stream went on by itself], or on `INPUT_EOF` /
+  `FINISHED`.
 - hello9's header parser refuses what this walk refuses.
 - io-media's first read asks for 64 KB at offset 0, which reaches ~2.3
   frames into `mdat`. Open needs only the ~650-byte header, so answering
@@ -768,10 +756,10 @@ only. The test list: [src/hello9/README.md](../src/hello9/README.md).
 2× and 4× the size change the lag by −120 to +22 ms, not by half or more),
 and a stream at 30 fps cuts only 31–58 ms (§7.12).
 
-**Open questions:**
-
-- **Robustness:** a session of 10+ minutes; the HMI starting its own
-  media or video (MMI3GMedia owns the video lock); unplugging mid-stream; a graph restart.
+**Robustness** [confirmed, through the two Android Auto apps]: sessions of
+well over an hour, unplugging mid-stream and graph restarts all work. What
+happens when the HMI starts its own media video during a stream (MMI3GMedia
+owns the video lock) is not tried.
 
 ### 7.11 The MMI side: shared stream code and gap fill
 
@@ -807,15 +795,11 @@ arrival (`burst`) doesn't show.
   the frame before. The same simulated on the card's clip (`gap`
   schedule): frozen on frame 199 for 49 frames and on 399 for 125.
 - **POC type:** x264 Baseline uses POC type 2, where two non-reference
-  frames in a row are outside the spec. ffmpeg doesn't mind; whether the
-  DSP does is what hello9's `gap` test answers. If it minds, the skips
-  become reference frames and the following frames' `frame_num` is
-  rewritten. The phone's encoder uses POC type 0 (§7.13), where skip
-  frames carry their own POC LSB.
+  frames in a row are outside the spec. The DSP doesn't mind [confirmed,
+  hello9 `gap`], nor does ffmpeg. The phone's encoder uses POC type 0
+  (§7.13), where skip frames carry their own POC LSB.
 - **hello9** pushes a raw clip (c11) through `HwStream` the way the
-  receiver pushes the phone's frames: `live`, `gap` (fill on), `slow`
-  (15 fps), `burst` (5 frames every 200 ms), with `c5` as the control and
-  `c9` / `stall` on request (src/hello9/README.md).
+  receiver pushes the phone's frames ([its README](../src/hello9/README.md)).
 - **`audi_stream_receiver`** has the MMI side of the protocol and runs
   the stream on its own thread (`hwvideo.cpp`,
   src/audi_stream_receiver/README.md). It is a C++ app.
@@ -876,8 +860,6 @@ arrival (`burst`) doesn't show.
   `s56` −120 / −54 ms, `s112` +22 / −34 ms, `f30` −58 / −31 ms. Not bytes,
   so large frames are free; 30 fps isn't worth changing the stream clock for.
 
-**Open:** the robustness list (§7.10).
-
 ### 7.13 Phone H.264 on the car
 
 **On the car [confirmed]:** the phone's H.264 plays on the MMI, and works
@@ -917,7 +899,7 @@ well in use: 720×432 or 720×464 Baseline, POC type 0, sharp text.
   5 frames behind, the receiver caught up every 10–18 s after the onset,
   each time 4–5 frames dropped and the IDR in after 165–215 ms. Lag median
   ~400–460 ms (max ~600 ms), 24.6–25.1 fps, and nothing visible on screen
-  during a 7 min drive [confirmed].
+  [confirmed, several drives].
 - **CPU:** the unit ~45–50 % during Android Auto (receiver 11–15 %).
 
 **Restarts cost a short break in the picture.** An `H264_CONFIG` with other
@@ -928,7 +910,7 @@ contents restarts the graph. Keeping them rare [confirmed]:
   and end in `ERROR event: Input/output error` ~45 s after the config; 128 KB
   frames keep up [confirmed, audi_stream_receiver README]. Frames are
   capped at 128 KB and the 8 Mbit/s rate is gone.
-- IDRs go over 64 KB, so the phone grows the frame size to 128–160 KB. The
+- IDRs go over 64 KB, so the phone grows the frame size to the 128 KB cap. The
   size stays when its encoder restarts, so a later big IDR causes no restart.
 - IDRs still pass 128 KB: at 720×464 they are 131–168 KB at every rate,
   2.5 Mbit/s included (CBR spends the rate on P frames, not on the IDR),
@@ -976,11 +958,14 @@ bits [inferred]; 2.5 Mbit/s could blur text. Higher rates cost bigger IDRs, fram
   (2); `ODD ONLY` instead of `WEAVE` removes (3), but makes
   no visible difference on the car [confirmed], so (3) is
   unlikely to be the main cause [inferred].
-- Whether the video displayable can be shown 1:1 (720×432 centred, no
-  VCAP resample) instead of scaled to 800×480.
-- Whether a 720×480 anamorphic stream (§7.14) looks better than 720×432.
+- Whether 720×432 shown 1:1 (centred, no stretch, through io-media's
+  picture rectangle, hw-vid-research.md §3.6) or a 720×480 anamorphic stream
+  (hw-vid-research.md §4) looks better.
 
-### 7.14 What limits the size, and what 800×480 would take
+### 7.14 What limits the size, and what 800×480 takes
+
+This section has the limits and the byte tables. How the patches get into
+the running unit, and what the panel then shows: hw-vid-research.md §3.
 
 Static RE of io-media-nvidia and of the DSP image `/etc/NvDspCodecs.elf`
 (efs-system). DSP addresses are C64x addresses (IDA `tms320c6`).
@@ -1068,9 +1053,9 @@ MP4 avc1 w×h ──> io-media check ──> DSP config ──> H.264 decoder �
    0x080b3bb0 fails if output > input) [confirmed]; the layer scales to
    the panel.
 
-So **every hardware-decoded picture is at most 720 pixels wide on the
-wire**, and what the panel shows is those 720 columns stretched ×1.11.
-800×480 cannot be shown pixel for pixel by patching io-media alone.
+So on the stock unit **every hardware-decoded picture is at most 720 pixels
+wide on the wire**, and what the panel shows is those 720 columns stretched
+×1.11. Patching io-media alone changes nothing.
 
 This also explains the cropped-SPS test (android-auto.md §4.1): io-media read 720×480
 from `avc1` and configured the DSP for it, then the decoder's SPS parser
@@ -1083,21 +1068,13 @@ the decoder is sized for SD, Level 3 throughput is the DSP's budget, and
 there is nothing to scale with. A bigger source has to be scaled before it
 reaches the MMI, as the phone app does.
 
-#### Best picture without patches: 720×480 anamorphic
+The best picture without patches is 720×480 anamorphic: hw-vid-research.md
+§4.
 
-Since the VCAP always stretches the 720-wide signal to the panel's 800,
-the phone can send the 800×480 picture squeezed to 720×480 (width ×0.9
-only, height 1:1). The MMI's stretch undoes the squeeze. Compared with
-720×432 (×0.9 both ways) it keeps all 480 lines, and it fills the panel
-[inferred; untested]. The capture is always 720×480 (NTSC) whatever the
-stream's size (step 5 above), and the decoder writes its picture into the
-top of the frame, so a 720×432 picture should sit above 48 black lines
-rather than be stretched to 480 [inferred]. A 720×576 anamorphic stream at 25 fps is only
-worth trying if the PAL signal really reaches the VCAP as 576 lines.
+#### The four changes for 800×480
 
-#### What 800×480 pixel for pixel would take
-
-Four changes, all needed together:
+All four are needed together. In place in RAM they work on the car
+[confirmed: hello13, android_auto]:
 
 1. **DSP image: an 800-wide NTSC signal.** The video-port size fields are
    12 bits, so 800 fits. Keep the 858-sample line (and so the 27 MHz clock
@@ -1128,101 +1105,37 @@ Four changes, all needed together:
    SDRAM use shrinks [confirmed, emulated `algAlloc`]. The
    bitstream-buffer divisor (414720 = 720×576 at 0x80861f14) gives 1 for
    800×480 as for 720×576, so it can stay. The other codecs still write
-   720-pitch pictures: with the patched image loaded, the HMI's own video
-   playback would come out skewed. Load it only for our session, or patch
-   their pitches too.
+   720-pitch pictures: while the patches are in, the HMI's own video
+   playback would come out skewed [inferred].
 3. **io-media: the size check.** File offset 0x918ea `d0 02` (720) → `20 03`
    (800); 0x918ec `40 02` (576) can stay [confirmed bytes]. The stream
    must be **30 fps** (or 24) so the NTSC table is used; at 25 fps the PAL
    table would be picked. `avc1` must say 800×480.
-4. **io-media: the capture width.** The 720 literal of the capture
-   renderer the unit runs (file offset 0x139d86, `d0 02`) → 800 (`20 03`);
-   hw-vid-research.md §3.5 has both renderers, and why a change in RAM
-   after io-media started isn't enough. With input and output both 800
-   the scale ratio is exactly 1. `/dev/videoctrl` input dimension and
+4. **The capture width.** devg-NVMiniRM's `SIZE_IN` records, 720 → 800
+   (hw-vid-research.md §3.4). io-media's own 720 literals don't reach the
+   port (hw-vid-research.md §3.5), and `/dev/videoctrl` input dimension and
    viewport do nothing for input 1.
 
-How to get the patches onto a running unit (efs-system stays untouched):
+#### Ways into io-media that don't work
 
-- **io-media:** patching the running process through `/proc/<pid>/as`
-  **doesn't work**. The file opens `O_RDWR` and the three width words
-  read back 720 at 0x0818a190 / 0x0818a26e / 0x0818ad20 (the addresses are
-  right), but the first `pwrite` fails with `ESRVRFAULT` ("Server fault on
-  msg pass") and nothing changes [confirmed, hello10]. procnto's
-  write handler only binds to the target's address space and copies the
-  bytes in (openqnx `pathmgr/procfs.c`, `procfs_write`): it never makes a
-  private copy of a page, so any page without `PROT_WRITE` faults, code
-  pages included [inferred from the openqnx source; the unit's procnto is
-  older]. Unlike Linux's `/proc/<pid>/mem` there is no copy-on-write for
-  the writer. The only place procnto privatizes a shared code page is a
-  software breakpoint (`DCMD_PROC_BREAK`, `memmgr_shared_to_private`), and
-  only on SMP; it writes a trap instruction, not our bytes. Programs map
-  their code `MAP_SHARED`, one copy for every process running the file
-  (MMI3GApplication's text: flags `0x571` = SHARED FIXED ELF NOSYNCFILE
-  r-x [confirmed]). io-media's width words sit in its text segment,
-  mapped `0x01000571` = SHARED FIXED ELF NOSYNCFILE **SYSRAM** r-x: the
-  code was loaded into RAM, not run in place from flash, and every process
-  of that file shares the page [confirmed: hello10 `probe`, the same for
-  hello10's own code]. All three words read 720 and every load
-  instruction that uses one points at it [confirmed]. Patching the page in
-  place would need its physical address for `mmap_device_memory`:
-  `posix_mem_offset64` on our own mapping of the file returns the file
-  offset (`0x14a190`) with no fd, not a physical address [confirmed], so
-  that address is still unknown. io-media runs as
-  `/sbin/io-media-nvidia -c /etc/iom.cfg` with the environment below
-  [confirmed: `pidin arg` / `env`].
-
-  **A patched copy instead** (static check, not tried): srv-starter starts
-  io-media as `/sbin/io-media-nvidia -c /etc/iom.cfg` (process 21, a
-  symlink to `/mnt/efs-system/sbin`), priority 10, partition `System`,
-  environment `NV_DEMUX=6 NV_MEDIAVIDEO=1 NV_ENABLE_DYNAMIC_PRIORITIES=1
-  NV_AVSYNC=7 NV_MEDIAAUDIO=6`, `NV_DISPLAY_PRIORITY=15
-  NV_COMPOSITOR_PRIORITY=15` among the rest [confirmed: `pidin env`]. It has
-  `OnTerminate IGNORE_ALL`, `MaxProcessRestarts 0`: nothing restarts it,
-  so a copy can take `/dev/io-media` after the original is slain, and
-  nothing brings the original back but us or a reboot. io-display and
-  mmelauncher (the HMI's media engine) need `/dev/io-media` and hold
-  connections to it; with `IGNORE_ALL` they are not restarted either, so
-  the HMI's media playback (and possibly the DSP's audio paths) likely
-  stays broken until a reboot [inferred]. A patched copy is the file with
-  `d0 02` → `20 03` at file offset 0x139d86 (hw-vid-research.md §3.5), run from
-  the card with the same arguments and environment.
-
-  **Beside the original instead** [confirmed not to work]: the config's
-  `global-options` `mountpoint` replaces `/dev/io-media` (option parsing
-  at `0x080892b0`), and `-B` keeps io-media in the foreground (otherwise
-  `procmgr_daemon`). io-media doesn't load the DSP: NvElfLoader does that
-  once at boot, and io-media is a client of `devg-NVTS` (`/dev/nvdsprm0`).
-  So a copy with its own mountpoint can run without slaying the original;
-  It doesn't: the copy fails to open the DSP's zlib encoder (`8000000B`)
-  and dies of SIGSEGV, so the DSP side serves one io-media only
-  [inferred from hello10 `iomcopy`, src/hello10/README.md].
-- **DSP:** NvElfLoader must load the patched image. Options: a procnto
-  path-space link (`ln -sP <sd>/NvDspCodecs.elf /etc/NvDspCodecs.elf`)
-  plus a DSP reload (io-media has crash recovery that runs NvElfLoader
-  again [inferred]), or poking the few words into DSP SDRAM over the same
-  PCI window NvElfLoader uses (RE NvElfLoader first; the DSP's L1/L2 caches
-  may hold stale copies) [unverified]. Whether NvElfLoader checks the image
-  is unknown.
-
-**What is still open:**
-
-- **Why the panel drops the 800 signal's left edge.** With the DSP
-  patched and the capture records set to 800 in, all 800 columns reach
-  the capture buffers sample for sample; the panel still shows them
-  without the left ~12 columns and with a black band at the right. The
-  loss is on the display side: hw-vid-research.md §3.2.
-- What CAL does if the picture is wider than the output pitch (only
-  matters if the pitch patch is left out).
-- Internal-L2 headroom with other DSP tasks running, and whether
-  NvElfLoader checks the image.
-
-The decoder itself is no longer an unknown: with the four words above,
-written in the running DSP, it decodes 800×480 at 30 fps
-(hw-vid-research.md §3.2) [confirmed].
-
-If the display side can't be fixed, 720×480 anamorphic is the best this
-hardware does.
+- **`/proc/<pid>/as`:** the file opens `O_RDWR` and reads, but a `pwrite`
+  to a code page fails with `ESRVRFAULT` ("Server fault on msg pass")
+  [confirmed, hello10]. procnto's write handler copies the bytes into the
+  target's address space (openqnx `pathmgr/procfs.c`, `procfs_write`) and
+  never makes a private copy of a page, so any page without `PROT_WRITE`
+  faults [inferred from the openqnx source; the unit's procnto is older].
+  Data pages can be written. io-media's code is one `MAP_SHARED` copy in RAM
+  for every process running the file (flags `0x01000571`, SYSRAM r-x)
+  [confirmed, hello10 `probe`], so the way in is its physical page
+  (hw-vid-research.md §3.3).
+- **A second, patched io-media beside the original** (own `mountpoint` in
+  the config, `-B` to stay in the foreground): it fails to open the DSP's
+  zlib encoder (`8000000B`) and dies of SIGSEGV [confirmed, hello10
+  `iomcopy`]. The DSP side serves one io-media only [inferred].
+- **A patched io-media instead of the original:** not tried. srv-starter
+  has it at `OnTerminate IGNORE_ALL`, `MaxProcessRestarts 0`, so nothing
+  restarts it, and io-display and mmelauncher hold connections to it: the
+  HMI's media would likely stay broken until a reboot [inferred].
 
 ### 7.15 Related work: Android Auto on the BMW CIC
 
@@ -1247,9 +1160,9 @@ and the next ones normally [confirmed on their car]. This probably explains
 the ~10-frame jump after a pause in §7.10 [inferred]: the frames queued
 when the stream ran dry come out late, and the DSP skips that many.
 `NvDspCodecs.elf` has no debug strings, only the task name `TSK_AVSYNC`,
-so the counter would have to be found by disassembly. Loading a patched
-image runs into the problem in §7.14: NvElfLoader loads the DSP once at
-boot. The CIC firmware can reload: `dev-dspipc` keeps the image's file
+so the counter would have to be found by disassembly. The word could then
+be patched in the running DSP over PCI (hw-vid-research.md §3.4). The CIC
+firmware can also reload: `dev-dspipc` keeps the image's file
 name, a procnto path link (`pathmgr_symlink`, RAM only, gone after a
 reboot) points that name at a patched copy, and devctl `DSPIPC_REBOOT`
 (0x8004050c) reloads the DSP from it. NvElfLoader has no reload command
@@ -1286,8 +1199,7 @@ has the same weakness is unknown.
 (width check 720 → 800, SPS `pic_width_in_mbs` limit 46 → 51, the same
 `mvk 0x2e` → `0x33` change as in §7.14), the screen shows only the left 720
 columns. Their attempt to get the full 800 with more DSP patches gave line
-noise. This agrees with §7.14: every DSP picture is at most 720 wide on
-the wire.
+noise. On this unit the full set of changes (§7.14) gives a clean 800.
 
 ### 7.16 The DSP's display timing (30 vs 29.97 fps)
 
@@ -1330,9 +1242,8 @@ shown 1 ms later against the clock per second of stream. From 83 ms early
 to 83 ms late takes ~167 s; from then on one frame in 1001 is dropped late
 (one every 33.4 s). Until then the extra frames (one per 33.4 s, five by
 ~167 s) wait in the DSP's display queue, and the video port has six frame
-buffers. android_auto's catch-ups follow that clock: the first one
-140–167 s into a stream, then one every 32–43 s (§7.13, android-auto.md
-§4.1). How a full queue or a late drop turns into io-media not reading for
+buffers. With acks sent at once, android_auto's catch-ups follow that
+clock: the first one 140–167 s into a stream, then one every 32–43 s. How a full queue or a late drop turns into io-media not reading for
 over 200 ms is not traced. audi_stream_receiver's 25 fps streams don't fit
 this: PAL at 27 MHz is exactly 25 Hz, and the receiver's reads fall behind
 steadily (~24.7 frames a second), not in single stalls.
@@ -1347,6 +1258,6 @@ second against the DSP's 29.97, ~1.1 ms a second (one frame per ~30 s)
 At 29.97 the first catch-up comes after ~80 s, about three frames of
 surplus, earlier than at 30.000 [inferred: frames on time no longer get
 dropped late, they wait in the queue]. Holding the
-phone's acks at the stream's 29.97 clock does not stop them either
-[confirmed]; android_auto now holds them on io-media's own backlog
-(android-auto.md §4.1).
+phone's acks at the stream's 29.97 clock does not stop them either.
+Holding them on io-media's own backlog does: no catch-ups at all
+[confirmed] (android-auto.md §4.1).
