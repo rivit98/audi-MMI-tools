@@ -50,7 +50,7 @@ import java.util.concurrent.Executors
  * 1:1. Only system sounds are advertised: music and navigation stay
  * on the phone (Bluetooth to the car); system sounds play here ([AaAudio]).
  *
- * The H.264 settings are [Streaming]'s (fixed: [Streaming.FPS] is the frame
+ * The H.264 settings are [Streaming]'s, fixed: [Streaming.FPS] is the frame
  * clock's rate (what Android Auto sends above it is dropped),
  * [Streaming.BIT_RATE] the bit rate, both at most the MMI's. An MMI that
  * connects later and takes less gets a new encoder that the scaler draws

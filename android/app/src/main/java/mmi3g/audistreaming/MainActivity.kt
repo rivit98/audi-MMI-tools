@@ -35,10 +35,10 @@ import android.widget.TextView
  * opened by hand it looks for an already attached accessory in onResume.
  *
  * The Android Auto mode starts with the activity; Start / Stop switch it.
- * Its stream settings ("Night mode", "Keep screen on", [StreamOptions]) and the video size are remembered. Every option has an
- * info button that explains it (setUpInfo). Back only moves the app to the
- * background, so the link (and the streaming) stays up while another app is
- * used. The MMI link is the activity's, published in [Streaming.link].
+ * Its stream settings ("Night mode", "Keep screen on", [StreamOptions]) and
+ * the video size are remembered. Every option has an info button that
+ * explains it (setUpInfo). Back only moves the app to the background, so
+ * the link (and the streaming) stays up while another app is used. The MMI link is the activity's, published in [Streaming.link].
  *
  * Turning the phone must not recreate the activity (configChanges in the
  * manifest): otherwise every rotation closes the link and opened a new
