@@ -119,17 +119,25 @@ back by itself. That is normal.
    switched on.
 3. Tap **Open Android Auto settings**, near the bottom of the app (right
    picture).
-4. Scroll to the bottom and tap **Version** about ten times, until the phone
-   says developer settings are on.
-5. Open the menu (three dots, top right) and tap **Start head unit server**.
 
-<p>
-  <img src="img/app-location.png" width="300" alt="Audi streaming asking for location: Precise is selected, with the buttons While using the app, Only this time and Don't allow">
-  <img src="img/app-main.png" width="300" alt="The Audi streaming app before it is connected: Waiting for MMI at the top, the settings in the middle, the button Open Android Auto settings near the bottom">
-</p>
+   <img src="img/app-location.png" width="270" alt="Audi streaming asking for location: Precise is selected, with the buttons While using the app, Only this time and Don't allow">
+   <img src="img/app-main.png" width="270" alt="The Audi streaming app before Android Auto runs: an empty space in the middle, the button Open Android Auto settings near the bottom">
 
-The right picture is the app before anything is connected. The empty space in
-the middle is where Android Auto appears.
+4. Scroll to the bottom and tap **Version** about ten times (left picture),
+   until the phone asks *Allow development settings?* Tap **OK**.
+5. Open the menu (three dots, top right) and tap **Start head unit server**
+   (right picture).
+
+   <img src="img/aa-version.jpg" width="270" alt="The bottom of Android Auto's settings: Version is the last line">
+   <img src="img/aa-menu.jpg" width="270" alt="Android Auto's menu, opened with the three dots: Help and feedback, Developer settings, Start head unit server, Quit developer mode">
+
+6. If *Welcome to Android Auto* appears, tap **Continue** and allow what it
+   asks for, notification access too. Android Auto doesn't start until that is
+   done.
+7. Go back to **Audi streaming**. Android Auto now shows in the middle of the
+   app, even without the car. The setup is done.
+
+   <img src="img/app-maps-day.jpg" width="270" alt="Google Maps in Android Auto inside the Audi streaming app, with the settings below it">
 
 ### In the car
 
@@ -159,9 +167,14 @@ The defaults are fine. Each setting has an **(i)** button that explains it.
 | **Night mode** | *Auto* uses sunset times for **Poland**. Elsewhere, choose *Day* or *Night* yourself |
 | **Max fps** | leave it at 25 |
 
-To change one, tap it and pick from the list, here **Video size**:
+To change one, tap it and pick from the list. Left: choosing the **Video
+size**. Right: **Night mode** set to *Night*.
 
-<img src="img/app-video-size.png" width="300" alt="The Video size list open in the Audi streaming app: 1280x720 and 800x480 1:1">
+<img src="img/app-video-size.jpg" width="270" alt="The Video size list open in the Audi streaming app: 1280x720 and 800x480 1:1">
+<img src="img/app-maps-night.jpg" width="270" alt="The Audi streaming app with Night mode set to Night: Google Maps is dark">
+
+The pictures were taken without a car, so the app says *Waiting for MMI*. In
+the car it says *Connected to MMI*.
 
 ## Good to know
 
