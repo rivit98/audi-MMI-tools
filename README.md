@@ -1,5 +1,11 @@
 # Native C/C++ apps for the MMI 3G+
 
+**Jump to:** [User guide](docs/using-android-auto.md) ·
+[Demo](#demo) · [Goals](#goals) · [Tested car](#tested-car-and-software) ·
+[Build and run](#build-and-run) · [Apps](#apps) · [Phone app](android/) ·
+[Developer guide](docs/native-apps.md) · [All docs](#docs) ·
+[To do](docs/TODO.md)
+
 Plain C and C++20 programs for the Audi MMI 3G+ (QNX 6.3.2, Renesas SH7785 /
 SH-4A, little endian), cross-compiled with Debian's stock SH4 GCC 16 inside
 Docker. No QNX SDK: the toolchain links against stubs generated from the
