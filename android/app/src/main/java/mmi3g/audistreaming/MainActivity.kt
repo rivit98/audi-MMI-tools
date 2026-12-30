@@ -35,8 +35,7 @@ import android.widget.TextView
  * opened by hand it looks for an already attached accessory in onResume.
  *
  * The Android Auto mode starts with the activity; Start / Stop switch it.
- * Its stream settings ("Max fps", "Night mode", "Keep screen on",
- * [StreamOptions]) and the video size are remembered. Every option has an
+ * Its stream settings ("Night mode", "Keep screen on", [StreamOptions]) and the video size are remembered. Every option has an
  * info button that explains it (setUpInfo). Back only moves the app to the
  * background, so the link (and the streaming) stays up while another app is
  * used. The MMI link is the activity's, published in [Streaming.link].
@@ -103,7 +102,7 @@ class MainActivity : Activity(), AccessoryLink.Listener {
         detailView = findViewById(R.id.detail)
         val prefs = getPreferences(MODE_PRIVATE)
         StreamOptions.load(prefs)
-        StreamOptions(findViewById(R.id.aa_options), prefs) { fps -> getString(R.string.max_fps, fps) }
+        StreamOptions(findViewById(R.id.aa_options), prefs)
         setUpInfo(findViewById(R.id.aa_options), OPTION_INFO)
         setUpInfo()
         setUpAa()
@@ -336,7 +335,6 @@ class MainActivity : Activity(), AccessoryLink.Listener {
         )
         // in res/layout/stream_options.xml
         private val OPTION_INFO = listOf(
-            Triple(R.id.info_fps, R.string.info_fps_title, R.string.info_fps),
             Triple(R.id.info_night_mode, R.string.info_night_mode_title, R.string.info_night_mode),
             Triple(R.id.info_keep_screen_on, R.string.info_keep_screen_on_title, R.string.info_keep_screen_on),
         )

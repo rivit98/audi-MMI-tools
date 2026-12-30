@@ -18,26 +18,6 @@
     <LinearLayout style="@style/OptionRow">
 
         <TextView
-            android:id="@+id/fps_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minEms="5"
-            android:textSize="14sp" />
-
-        <SeekBar
-            android:id="@+id/fps"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
-
-        <ImageButton
-            android:id="@+id/info_fps"
-            style="@style/InfoButton" />
-    </LinearLayout>
-
-    <LinearLayout style="@style/OptionRow">
-
-        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minEms="5"

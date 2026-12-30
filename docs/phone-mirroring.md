@@ -813,7 +813,7 @@ arrival (`burst`) doesn't show.
   `HwEncoder.kt` is MediaCodec with a Surface input at the mode's picture
   (720×432 scaled, or 720×464 copied 1:1). Baseline 3.0, CBR where
   offered, an IDR every 10 s at most (they are the big frames; the MMI asks
-  for one when it needs it). The **Max fps slider** (1–25) sets the rate.
+  for one when it needs it). The rate is fixed at 25 fps (no setting).
   The GPU step (`GlScaler.kt`) draws on a fixed clock (`FrameClock.kt`):
   exactly one frame per 1/fps, a still picture drawn again, the tick's time
   as the frame's. A rate above 25 would stay in the MMI's stream as lag:
@@ -823,9 +823,9 @@ arrival (`burst`) doesn't show.
   clock drops what comes until it is on time again, then goes on from an
   IDR it asks for; the picture jumps to the present once. The
   `H264_CONFIG` always says 25 fps, the MMI's clock: timing
-  the stream at the slider's rate would make io-media's ~9-frame queue
+  the stream at a lower rate would make io-media's ~9-frame queue
   cost 9/fps seconds (1.8 s at 5 fps), while at 25 the MMI's skip frames
-  make up the difference (hello9 `slow`). A lower rate doesn't lighten
+  make up the difference (hello9 `slow`). Sending fewer frames doesn't lighten
   io-media's work: the skips keep it at 25 frames a second.
 - **Frames are never lost silently** (the ones after would be garbage):
   they queue on the phone while acks are outstanding (up to 12 in
@@ -869,7 +869,7 @@ well in use: 720×432 or 720×464 Baseline, POC type 0, sharp text.
   `PLAYING`, with nothing refused. Frames sent before `PLAYING` would be
   refused (`the stream is starting`) and cost USB and acks for nothing.
 
-- **Frame rate:** through the GPU step exactly the Max fps slider's rate
+- **Frame rate:** through the GPU step exactly the rate asked for
   (13.0, 15.0, 25.0 a second, steady for minutes); skip frames fill up to 25.
 - **Lag (MMI side):** medians ~300–355 ms at 720×432 and ~370–400 ms at
   720×464 (~7 % more macroblocks), the first stream of a session included;

@@ -220,7 +220,7 @@ stream.
 ```
 Android Auto (phone)  --TCP 127.0.0.1:5277-->  AaService (same phone)
    session: src/android_auto through JNI (aa_jni.cpp, NDK, mbedTLS)
-   1280x720 H.264 --> MediaCodec decoder --> GlScaler: rail cut off, -> 720x432, Max fps (<= 25)
+   1280x720 H.264 --> MediaCodec decoder --> GlScaler: rail cut off, -> 720x432, 25 fps
                                                |--> phone preview (touch input back to AA)
                                                '--> MediaCodec encoder 720x432 --> MmiH264
    --> AOA --> audi_stream_receiver --> DM642 (unchanged)
@@ -288,14 +288,14 @@ NDK). Differences from the car app:
   percentages give smaller buttons and text [repo]. The lowest dpi Android
   Auto accepts: [unverified].
 - **Frame rate and stream settings.** Android Auto sends up to 30 fps; the
-  GPU's frame clock draws exactly "Max fps" a second into the encoder (at
-  most 25, the MMI's stream rate) and drops the rest. No ack pacing
-  (`fps=0`): the acks go at once. "Max fps", "Night mode" and
-  "Keep screen on" are the app's stream settings; the H.264 rate is fixed
-  at 4 Mbit/s (docs/phone-mirroring.md §7.13). A
-  new frame rate gets a new encoder that the GPU draws into
+  GPU's frame clock draws exactly 25 a second into the encoder (the MMI's
+  stream rate) and drops the rest. No ack pacing (`fps=0`): the acks go at
+  once. "Night mode" and "Keep screen on" are the app's stream settings. The
+  frame rate and the H.264 rate (4 Mbit/s) are fixed
+  (docs/phone-mirroring.md §7.12, §7.13). An MMI that connects later and
+  takes less gets a new encoder that the GPU draws into
   (`GlScaler.retarget`); the decoder keeps running, so Android Auto never
-  notices, and only the MMI restarts its stream.
+  notices.
 - **Audio.** Only the system-sound sink is advertised (open-headunit's Self
   Mode does the same), so music and navigation stay on the phone and reach
   the car over Bluetooth like any phone sound. System sounds play through

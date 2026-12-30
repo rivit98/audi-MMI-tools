@@ -165,7 +165,6 @@ The defaults are fine. Each setting has an **(i)** button that explains it.
 | **Video size** | `800x480 1:1` gives the sharpest text and a map across the whole screen |
 | **UI size** | a smaller percentage shows more map, with smaller buttons (not with `800x480 1:1`) |
 | **Night mode** | *Auto* uses sunset times for **Poland**. Elsewhere, choose *Day* or *Night* yourself |
-| **Max fps** | leave it at 25 |
 
 To change one, tap it and pick from the list. Left: choosing the **Video
 size**. Right: **Night mode** set to *Night*.

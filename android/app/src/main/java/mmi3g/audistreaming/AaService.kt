@@ -50,12 +50,12 @@ import java.util.concurrent.Executors
  * 1:1. Only system sounds are advertised: music and navigation stay
  * on the phone (Bluetooth to the car); system sounds play here ([AaAudio]).
  *
- * The H.264 settings are [Streaming]'s ([StreamOptions]): "Max fps"
- * is the frame clock's rate (what Android Auto sends above it is dropped),
- * then "Keep screen on"; the bit rate is fixed ([Streaming.BIT_RATE], at
- * most the MMI's). A new frame rate, once settled, gets a new encoder that
- * the scaler draws into ([GlScaler.retarget]); the decoder goes on, so Android Auto never
- * notices, and only the MMI restarts its stream.
+ * The H.264 settings are [Streaming]'s (fixed: [Streaming.FPS] is the frame
+ * clock's rate (what Android Auto sends above it is dropped),
+ * [Streaming.BIT_RATE] the bit rate, both at most the MMI's. An MMI that
+ * connects later and takes less gets a new encoder that the scaler draws
+ * into ([GlScaler.retarget]); the decoder goes on, so Android Auto never
+ * notices.
  *
  * Everything runs on one thread ("aa"): the session (single-threaded), the
  * decoder's and encoder's callbacks, [MmiH264]. The socket has a reader and
@@ -93,7 +93,6 @@ class AaService : Service() {
     private var fpsAt = 0L
     private var fpsDecoded = 0
     private var fps = 0.0
-    private var settingsChangeAt = 0L
     private var settingsLink: AccessoryLink? = null   // the link the settings went to
     private var settingsSent = ""                     // and what they were
     private var night: Boolean? = null                // what the session was told
@@ -424,10 +423,10 @@ class AaService : Service() {
 
     // --- decoder -> scaler -> encoder -> MMI (aa thread) -------------------
 
-    /** The H.264 rate the settings ask for: "Max fps", at most the MMI's. */
+    /** The H.264 frame rate: [Streaming.FPS], at most the MMI's. */
     private fun wantFps(): Int {
-        val mmiFps = Streaming.link?.videoCaps?.h264Fps?.takeIf { it > 0 } ?: Streaming.MAX_FPS
-        return Streaming.maxFps.coerceIn(Streaming.MIN_FPS, mmiFps.coerceAtMost(Streaming.MAX_FPS))
+        val mmiMax = Streaming.link?.videoCaps?.h264Fps ?: 0
+        return if (mmiMax > 0) Streaming.FPS.coerceAtMost(mmiMax) else Streaming.FPS
     }
 
     /** The H.264 bit rate: [Streaming.BIT_RATE], at most the MMI's. */
@@ -444,28 +443,17 @@ class AaService : Service() {
         return if (e.start()) e else null
     }
 
-    /** "Keep screen on", and a new rate or bit rate: once settled for
-     * [SETTLE_MS] (a slider being dragged), a new encoder. */
+    /** "Keep screen on", and a new encoder if the MMI that connected takes
+     * another frame rate or bit rate than the running one's. */
     private fun followSettings() {
         if (Streaming.keepScreenOn != screenLock.isHeld) {
             if (Streaming.keepScreenOn) screenLock.acquire() else screenLock.release()
             AppLog.i("AA mode: keep screen on: ${Streaming.keepScreenOn}")
         }
-        val e = mmi.enc
-        val sc = scaler
-        if (e == null || sc == null) {
-            settingsChangeAt = 0L
-            return
-        }
+        val e = mmi.enc ?: return
+        val sc = scaler ?: return
         val fps = wantFps()
-        if (e.fps == fps && e.bitRate == wantBitRate()) {
-            settingsChangeAt = 0L
-            return
-        }
-        val now = SystemClock.elapsedRealtime()
-        if (settingsChangeAt == 0L) settingsChangeAt = now
-        if (now - settingsChangeAt < SETTLE_MS) return
-        settingsChangeAt = 0L
+        if (e.fps == fps && e.bitRate == wantBitRate()) return
         val n = newEncoder(fps) ?: return
         if (!sc.retarget(n.surface!!, fps)) {
             AppLog.w("AA mode: GL scaler could not move to the new encoder: ${sc.error}")
@@ -476,7 +464,7 @@ class AaService : Service() {
         }
         e.release()
         mmi.newEncoder(n, Streaming.link?.videoCaps?.h264MaxFrame ?: MmiH264.START_FRAME_BYTES * 4)
-        AppLog.i("AA mode: new encoder for the settings: ${n.description}")
+        AppLog.i("AA mode: new encoder for the MMI's limits: ${n.description}")
     }
 
     /** The picture path, made on the first codec config of a session. */
@@ -529,7 +517,7 @@ class AaService : Service() {
         val e = mmi.enc ?: return
         if (link.videoCaps == null) return                    // no MMI app yet
         val text = "mode=aa video=${sessionMode.w}x${sessionMode.h}${if (sessionMode.oneToOne) "_1:1" else ""} " +
-            "pic=${e.w}x${e.h} max_fps=${Streaming.maxFps} bit_rate_kbit=${e.bitRate / 1000} " +
+            "pic=${e.w}x${e.h} fps=${e.fps} bit_rate_kbit=${e.bitRate / 1000} " +
             "keep_screen_on=${if (Streaming.keepScreenOn) 1 else 0} " +
             "frame_kb=${mmi.frameBytes / 1024} android=${Build.VERSION.SDK_INT}"
         if (link === settingsLink && text == settingsSent) return
@@ -655,7 +643,6 @@ class AaService : Service() {
         private const val NIGHT_CHECK_MS = 5_000L
         private const val BYE_WAIT_MS = 300L
         private const val STATUS_LOG_MS = 5000L
-        private const val SETTLE_MS = 700L
         const val NO_SERVER = "Waiting for Android Auto's head unit server on this phone."
 
         @Volatile private var instance: AaService? = null
