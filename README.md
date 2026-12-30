@@ -13,6 +13,15 @@ can do. How it works, how to write an app and every platform rule:
 
 **Just want to use it?** Once you have the SD card files, no technical
 knowledge is needed: **[Using Android Auto on the MMI](docs/using-android-auto.md)**.
+There are two ways to show the picture:
+
+- **Native** (`android_auto`): full screen at ~30 fps, nothing to install on
+  the phone. It changes a few values in the MMI's memory while it runs, so it
+  depends on the exact MMI software version. No touch control yet.
+- **Patchless** (`audi_stream_receiver`): changes nothing in the MMI's
+  programs, so it is the safer one to try on other versions. It needs an app
+  on the phone, which is also the touch screen; the picture is slightly
+  smaller, at 25 fps.
 
 ## Demo
 
@@ -70,12 +79,10 @@ for good: pull the SD card and the MMI is stock again.
 How each part works, and what's still open: [android_auto](src/android_auto/README.md)
 and [docs/android-auto.md](docs/android-auto.md).
 
-There is also a second way in, the phone relay
-([audi_stream_receiver](src/audi_stream_receiver/README.md) + the phone app
-in [android/](android/)): the phone runs Android Auto itself and sends
-its picture to the MMI. It works too, with a slightly smaller, less smooth
-picture. Which one to choose, and how to use each:
-[Using Android Auto on the MMI](docs/using-android-auto.md).
+The goals above are for the native method. The patchless one is the phone
+relay ([audi_stream_receiver](src/audi_stream_receiver/README.md) + the phone
+app in [android/](android/)): the phone runs Android Auto itself and sends its
+picture to the MMI.
 
 ## Tested car and software
 
@@ -201,7 +208,7 @@ What is built but not yet confirmed is listed in each app's README.
 
 | Doc | For |
 |---|---|
-| [using-android-auto.md](docs/using-android-auto.md) | **user guide**, no technical knowledge needed: Android Auto directly or through the phone app, step by step |
+| [using-android-auto.md](docs/using-android-auto.md) | **user guide**, no technical knowledge needed: the native and patchless methods, step by step, with screenshots |
 | [native-apps.md](docs/native-apps.md) | developer guide: toolchain, build, running, every subsystem. Developers start here |
 | [platform-notes.md](docs/platform-notes.md) | every confirmed platform fact, with its source |
 | [gpu-results.md](docs/gpu-results.md) | GL measurements, budgets, the freezes |

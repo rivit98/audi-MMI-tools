@@ -13,12 +13,20 @@ programming for any of this, only the SD card files (see
   without the card the MMI is as before.
 - Do the setup **parked**. Choose your route and music before you drive off.
 
-## Which one to use
+## The two methods
 
-There are two ways to do it. Both use a USB cable and the same SD card.
+Both show Android Auto on the car's screen, and both use a USB cable and the
+same SD card. They differ in how the picture gets there:
 
-| | **Direct** (`android_auto`) | **Phone app** (`audi_stream_receiver`) |
+- **Native**: the car plays Android Auto's own full-size picture. The MMI
+  can't normally show a picture that wide, so the program changes ("patches")
+  a few values in the MMI's memory while it runs.
+- **Patchless**: an app on your phone makes the picture slightly smaller, a
+  size the MMI can already show. Nothing in the MMI's programs is changed.
+
+| | **Native** | **Patchless** |
 |---|---|---|
+| Name in the car's menu | `android_auto` | `audi_stream_receiver` |
 | Install on the phone | nothing | the **Audi streaming** app |
 | Setup on the phone | none | once, about 2 minutes |
 | Picture | full screen, smoother (~30 pictures a second) | slightly smaller, less smooth (25 a second) |
@@ -28,18 +36,18 @@ There are two ways to do it. Both use a USB cable and the same SD card.
 | Changes the MMI's running programs | yes, in memory only, until it ends or the MMI restarts | **no** |
 | Known flaw | black for about a second, about every 7 minutes | now and then a tiny jump, hard to notice; black for a moment about every 10 minutes |
 
-**On the tested MMI version, start with Direct**: there's nothing to set up.
-Take the phone app if you want to tap around in Android Auto, or if Direct
-shows no picture.
+**Which one?**
 
-**On any other MMI version, try the phone app first. It is the safer way.** To
-show the full-size picture, Direct changes a few values in the MMI's own video
-programs while they run. It checks each value first and stops if one isn't
-what it expects. The phone app sends a picture the MMI can already show, so it
-changes none of them. It may still not work on another version.
+- **Your MMI has the tested software version:** start with **Native**.
+  There's nothing to set up on the phone.
+- **Any other version:** try **Patchless** first. It is the safer way, but it
+  may still not work.
+- **You want to tap around in Android Auto, or Native shows no picture:** use
+  **Patchless**.
 
-Neither way installs or saves anything in the MMI. If video or the reversing
-camera misbehaves afterwards, [restart the MMI](#if-something-goes-wrong).
+Native checks each value before changing it, and stops if one isn't what it
+expects. Neither method installs or saves anything in the MMI. If video or the
+reversing camera misbehaves afterwards, [restart the MMI](#if-something-goes-wrong).
 
 ## What you need
 
@@ -47,13 +55,13 @@ camera misbehaves afterwards, [restart the MMI](#if-something-goes-wrong).
 - **A USB cable that carries data.** Some cables only charge.
 - **An Android phone** with an up-to-date Android Auto. Only a Redmi Note 8
   Pro with Android 11 is tested. iPhones don't work.
-- **The SD card files.** For the phone app, also the file
+- **The SD card files.** For Patchless, also the file
   `audi_streaming.apk`, made together with those card files.
 
 > **There is no ready-made download yet.** The files have to be built from
 > this project, which does take some technical skill
 > ([Build and run](../README.md#build-and-run)). If that isn't you, ask
-> someone to do it and give you the folder `build/sd` and, for the phone app,
+> someone to do it and give you the folder `build/sd` and, for Patchless,
 > `android/out/audi_streaming.apk`.
 
 ## Prepare the SD card (once)
@@ -79,9 +87,10 @@ camera misbehaves afterwards, [restart the MMI](#if-something-goes-wrong).
 Don't start anything called `hello...` or `lmprobe`. Those are tests, and
 some of them can freeze the screen.
 
-Now follow **Direct** or **Phone app** below.
+Now follow [Native](#native-android_auto) or
+[Patchless](#patchless-audi_stream_receiver) below.
 
-## Direct (`android_auto`)
+## Native (`android_auto`)
 
 1. In the phone's settings, switch **Location** on. Android Auto stops
    working without it, even though it uses the car's GPS.
@@ -99,18 +108,28 @@ and the music **on the phone**.
 About every 7 minutes the picture goes black for about a second and comes
 back by itself. That is normal.
 
-## Phone app (`audi_stream_receiver`)
+## Patchless (`audi_stream_receiver`)
 
 ### Set up the phone (once)
 
 1. Copy `audi_streaming.apk` to the phone and open it. Android asks you to
    allow installing from this source: allow it.
-2. Open **Audi streaming** and allow **location** when it asks. Keep the
-   phone's Location switched on.
-3. Tap **Open Android Auto settings**.
+2. Open **Audi streaming**. When it asks for **location**, choose **Precise**
+   and **While using the app** (left picture). Keep the phone's Location
+   switched on.
+3. Tap **Open Android Auto settings**, near the bottom of the app (right
+   picture).
 4. Scroll to the bottom and tap **Version** about ten times, until the phone
    says developer settings are on.
 5. Open the menu (three dots, top right) and tap **Start head unit server**.
+
+<p>
+  <img src="img/app-location.png" width="300" alt="Audi streaming asking for location: Precise is selected, with the buttons While using the app, Only this time and Don't allow">
+  <img src="img/app-main.png" width="300" alt="The Audi streaming app before it is connected: Waiting for MMI at the top, the settings in the middle, the button Open Android Auto settings near the bottom">
+</p>
+
+The right picture is the app before anything is connected. The empty space in
+the middle is where Android Auto appears.
 
 ### In the car
 
@@ -140,6 +159,10 @@ The defaults are fine. Each setting has an **(i)** button that explains it.
 | **Night mode** | *Auto* uses sunset times for **Poland**. Elsewhere, choose *Day* or *Night* yourself |
 | **Max fps** | leave it at 25 |
 
+To change one, tap it and pick from the list, here **Video size**:
+
+<img src="img/app-video-size.png" width="300" alt="The Video size list open in the Audi streaming app: 1280x720 and 800x480 1:1">
+
 ## Good to know
 
 - **Sound comes from the phone**, not from the USB cable: from its own
@@ -167,11 +190,11 @@ next to the screen** together for about 3 seconds.
 |---|---|
 | No menu after putting the card in | Wait until the MMI has fully started, then take the card out and put it back. Check that it is FAT32 and that `copie_scr.sh` isn't inside a folder |
 | "Waiting for phone" doesn't go away | Unlock the phone, unplug it and plug it back in. Try another cable |
-| *Phone connected, app not open* | Open **Audi streaming** on the phone |
-| *Connected*, but no Android Auto | Start the head unit server again (phone setup, step 5) |
-| Direct: no picture right after you used the phone app | Restart the MMI between the two |
-| Direct: never shows a picture | Your MMI software is probably a different version. The phone app may still work: it doesn't need the changes Direct makes to the MMI's video programs |
-| Maps has no position | Switch on Location on the phone. With Direct, the car also needs a clear view of the sky: in tunnels and garages Maps searches for GPS |
+| Patchless: *Phone connected, app not open* | Open **Audi streaming** on the phone |
+| Patchless: *Connected*, but no Android Auto | Start the head unit server again (phone setup, step 5) |
+| Native: no picture right after you used Patchless | Restart the MMI between the two |
+| Native: never shows a picture | Your MMI software is probably a different version. Patchless may still work: it doesn't change the MMI's video programs |
+| Maps has no position | Switch on Location on the phone. With Native, the car also needs a clear view of the sky: in tunnels and garages Maps searches for GPS |
 | The screen is frozen | Pull the card and restart the MMI |
 
 Still stuck? Copy the card's `var` folder to a computer **before the next
