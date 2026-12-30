@@ -11,7 +11,6 @@ programming for any of this, only the SD card files (see
   [Tested car and software](../README.md#tested-car-and-software).
 - Nothing is installed in the car. Everything runs from the SD card, and
   without the card the MMI is as before.
-- Do the setup **parked**. Choose your route and music before you drive off.
 
 ## The two methods
 
@@ -34,7 +33,6 @@ same SD card. They differ in how the picture gets there:
 | GPS | the car's | the car's, or the phone's when the car has none |
 | Dark mode | by itself, after sunset | by itself, or fixed to day or night |
 | Changes the MMI's running programs | yes, in memory only, until it ends or the MMI restarts | **no** |
-| Known flaw | black for about a second, about every 7 minutes | now and then a tiny jump, hard to notice; black for a moment about every 10 minutes |
 
 **Which one?**
 
@@ -51,10 +49,9 @@ reversing camera misbehaves afterwards, [restart the MMI](#if-something-goes-wro
 
 ## What you need
 
-- **An SD card**, 32 GB or smaller, formatted as **FAT32**.
+- **An SD card**, formatted as **FAT32**.
 - **A USB cable that carries data.** Some cables only charge.
-- **An Android phone** with an up-to-date Android Auto. Only a Redmi Note 8
-  Pro with Android 11 is tested. iPhones don't work.
+- **An Android phone** with an up-to-date Android Auto. Only Android 11 is tested. iPhones don't work.
 - **The SD card files.** For Patchless, also the file
   `audi_streaming.apk`, made together with those card files.
 
@@ -83,9 +80,6 @@ reversing camera misbehaves afterwards, [restart the MMI](#if-something-goes-wro
    it back: a card that is in when the MMI starts does nothing.
 4. The **Test menu** appears. **Turn the main knob** to choose, **press it**
    to start.
-
-Don't start anything called `hello...` or `lmprobe`. Those are tests, and
-some of them can freeze the screen.
 
 Now follow [Native](#native-android_auto) or
 [Patchless](#patchless-audi_stream_receiver) below.
@@ -190,8 +184,6 @@ the car it says *Connected to MMI*.
 
 **Pull the SD card out.** The normal MMI screen comes back.
 
-Then, still parked, put the car in reverse once and check that the camera
-looks normal. If it doesn't, restart the MMI.
 
 ## If something goes wrong
 
