@@ -6,6 +6,8 @@
 #   make install    adb install -r out/audi_streaming.apk  (phone on this PC's USB,
 #                   USB debugging on; adb runs in the container - stop a host
 #                   adb server first: `adb kill-server`)
+#   make emulator-shots / emulator-down  the app with real Android Auto in an
+#                   emulator: user guide screenshots (emulator/README.md)
 #   make shell      interactive shell in the build container
 #   make clean      remove build outputs (keeps the Gradle cache and the key)
 #   make distclean  also remove the Gradle cache
@@ -38,7 +40,7 @@ SRC := $(shell find app/src -type f) app/build.gradle.kts build.gradle.kts \
 # mbedTLS + the head unit certificate (the top Makefile's pinned downloads)
 AA_SOURCES := ../third_party/mbedtls-3.6.7/.done ../third_party/aasdk-cert/.done
 
-.PHONY: all image test install shell clean distclean aa-sources
+.PHONY: all image test install shell clean distclean aa-sources emulator-shots emulator-down
 all: $(APK)
 
 # Rebuilt when the Dockerfile changes (docker's own cache makes it cheap), or
@@ -73,6 +75,9 @@ test: $(AA_SOURCES) .cache/image.stamp
 install: $(APK)
 	$(ADB) sh -c 'adb start-server >/dev/null && adb wait-for-usb-device && \
 	    adb install -r /out/audi_streaming.apk; rc=$$?; adb kill-server; exit $$rc'
+
+emulator-shots emulator-down:
+	$(MAKE) -C emulator $(@:emulator-%=%)
 
 shell: .cache/image.stamp
 	docker run --rm -it -u $(shell id -u):$(shell id -g) \

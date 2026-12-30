@@ -117,6 +117,7 @@ Everything runs in Docker. No host toolchain is used.
 | `mmi-sdk` | `Dockerfile` | cross-compiler, sysroot, host `gcc` for unit tests, `sh4-linux-gnu-objdump`/`addr2line` |
 | `mmi-media` | `media/Dockerfile` | ffmpeg: test clips (`media/mkclips.sh`, `media/csmp4.py`) |
 | `mmi-android` | `android/docker/Dockerfile` | Kotlin/Gradle phone app, `adb` (own `android/Makefile`) |
+| `mmi-android-emulator` | `android/emulator` | the phone app with real Android Auto in an emulator, for the user guide's screenshots ([README](../android/emulator/README.md)) |
 | `mmi-aa-proto` | `tests/aa_proto` | `make test`: checks android_auto's protobufs against aasdk's `.proto` files |
 | `mmi-aa-host` | `tools/Dockerfile.aa-host` | `make aa-host`: android_auto's session on the PC |
 | `mmi-aoa-host` | `tools/Dockerfile.aoa-host` | desk stand-in for the MMI's USB side (`tools/aoa_host.py`) |
